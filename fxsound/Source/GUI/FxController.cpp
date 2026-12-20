@@ -27,6 +27,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "../Utils/SysInfo/SysInfo.h"
 #include <iostream>
 #include <cstdio>
+#if !JUCE_WINDOWS
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 class FxDeviceErrorMessage : public FxWindow
 {
@@ -124,7 +128,11 @@ private:
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxDeviceErrorMessage)
 };
 
+#if JUCE_WINDOWS
 FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)eventCallback)
+#else
+FxController::FxController()
+#endif
 {
 	dfx_enabled_ = true;
 	authenticated_ = true;
@@ -134,8 +142,10 @@ FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)event
 	output_changed_ = false;
 	playback_device_available_ = true;
 	system_sleeping_ = false;
+#if JUCE_WINDOWS
 	powerNotify_ = nullptr;
 	unregister_suspend_resume_notification_ = nullptr;
+#endif
 
 	device_count_ = 0;
 	output_device_name_ = L"";
@@ -158,6 +168,7 @@ FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)event
 	logMessage("v" + JUCEApplication::getInstance()->getApplicationVersion());
 	logMessage(SystemStats::getOperatingSystemName());
 
+#if JUCE_WINDOWS
 	SYSTEM_INFO sys_info;
 	GetNativeSystemInfo(&sys_info);
 	if (sys_info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL)
@@ -172,6 +183,9 @@ FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)event
 	{
 		logMessage(String("ARM64"));
 	}
+#else
+	logMessage(SystemStats::getCpuModel() + (SystemStats::isOperatingSystem64Bit() ? " (64-bit)" : ""));
+#endif
 
     gpu_render_ = settings_.getBool("gpu_render") && canSupportGpuRendering();
 
@@ -203,22 +217,30 @@ FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)event
 		max_user_presets_ = 120;
 	}
 
+	session_id_ = 0;
+#if JUCE_WINDOWS
 	SetWindowLongPtr(message_window_.getHandle(), GWLP_USERDATA, (LONG_PTR)this);
 
-	session_id_ = 0;
-	ProcessIdToSessionId(GetCurrentProcessId(), &session_id_);
+	DWORD session_id = 0;
+	ProcessIdToSessionId(GetCurrentProcessId(), &session_id);
+	session_id_ = session_id;
 	WTSRegisterSessionNotification(message_window_.getHandle(), NOTIFY_FOR_THIS_SESSION);
+#endif
 }
 
 FxController::~FxController()
 {
+#if JUCE_WINDOWS
 	if (powerNotify_ != nullptr && unregister_suspend_resume_notification_ != nullptr)
 	{
 		unregister_suspend_resume_notification_(powerNotify_);
 		powerNotify_ = nullptr;
 	}
+#endif
 	stopTimer();
+#if JUCE_WINDOWS
 	WTSUnRegisterSessionNotification(message_window_.getHandle());
+#endif
 	unregisterHotkeys();
 }
 
@@ -692,6 +714,7 @@ void FxController::printStatus()
 	// (already-running) instance's own parent console - i.e. whichever
 	// console FxSound.exe was originally launched from - not the console of
 	// the process that just forwarded this command.
+#if JUCE_WINDOWS
 	if (AttachConsole(ATTACH_PARENT_PROCESS))
 	{
 		FILE* fp = nullptr;
@@ -702,6 +725,8 @@ void FxController::printStatus()
 
 		FreeConsole();
 	}
+#endif
+	// Linux: the JSON is sent back to the "FxSound --status" process by FxSingleInstance.
 }
 
 void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray_view, AudioPassthru* audio_passthru)
@@ -728,7 +753,13 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 		auto prev_version = settings_.getString("version");
 		if (prev_version != app_version)
 		{
+#if JUCE_WINDOWS
 			RegDeleteTree(HKEY_CURRENT_USER, L"Software\\DFX");
+#else
+			// The DSP's registry values live in a file on Linux (audiopassthru/src/reg/regLinux.cpp).
+			if (SystemStats::getEnvironmentVariable("FXSOUND_REGISTRY_FILE", {}).isEmpty())
+				File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FxSound/registry.txt").deleteFile();
+#endif
 
 			FxModel::getModel().pushMessage(" ", { TRANS("Click here to see what's new on this version!"), "https://www.fxsound.com/changelog" });
 
@@ -753,7 +784,7 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 
 		audio_passthru_->registerCallback(this);
 
-		auto path = File(File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound\\Presets");
+		auto path = File(File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets");
 		if (!path.exists())
 		{
 			path.createDirectory();
@@ -800,6 +831,7 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 		main_window_->setIcon(power, false);
 		system_tray_view_->setStatus(power, false);
 
+#if JUCE_WINDOWS
 		HMODULE user32_module = GetModuleHandleW(L"user32.dll");
 		if (user32_module != nullptr)
 		{
@@ -813,18 +845,19 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 				powerNotify_ = register_suspend_resume_notification(message_window_.getHandle(), DEVICE_NOTIFY_WINDOW_HANDLE);
 			}
 		}
+#endif
 	}
 }
 
 String FxController::getAutoSavePath() const
 {
 	auto data_dir = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName());
-	return data_dir + L"FxSound\\AutoSave";
+	return data_dir + L"FxSound" FX_PATH_SEP L"AutoSave";
 }
 
 String FxController::getAutoSavePresetPath(const String& preset_name) const
 {
-	return getAutoSavePath() + L"\\" + preset_name + ".fac";
+	return getAutoSavePath() + FX_PATH_SEP + preset_name + ".fac";
 }
 
 void FxController::autoSavePreset(int preset_index)
@@ -870,7 +903,7 @@ void FxController::initPresets()
 	}
 
 	auto data_dir = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName());
-	FileSearchPath user_preset_search_path(data_dir + L"FxSound\\Presets");
+	FileSearchPath user_preset_search_path(data_dir + L"FxSound" FX_PATH_SEP L"Presets");
 	auto user_preset_paths = user_preset_search_path.findChildFiles(File::findFiles, false, "*.fac");
 	for (auto path : user_preset_paths)
 	{
@@ -1234,7 +1267,7 @@ void FxController::savePreset(const String& preset_name)
 
 	if (preset_name.isEmpty())
 	{
-		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound\\Presets";
+		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets";
 		dfx_dsp_.savePreset(preset.name.toWideCharPointer(), path.toWideCharPointer());
 
 		deleteAutoSavedPreset(preset.name);
@@ -1244,7 +1277,7 @@ void FxController::savePreset(const String& preset_name)
 	}
 	else
 	{
-		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound\\Presets";
+		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets";
 		dfx_dsp_.savePreset(preset_name.toWideCharPointer(), path.toWideCharPointer());
 
 		deleteAutoSavedPreset(preset.name);
@@ -1275,9 +1308,10 @@ void FxController::renamePreset(const String& new_name)
 	if (preset.name == new_name) return;
 	if (preset.type == FxModel::PresetType::UserPreset)
 	{
-		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound\\Presets";
+		auto path = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets";
 		dfx_dsp_.savePreset(new_name.toWideCharPointer(), path.toWideCharPointer());
 
+		#if JUCE_WINDOWS
 		wchar_t old_path[MAX_PATH] = {};
 		wcscpy_s(old_path, preset.path.toWideCharPointer());
 		if (preset.path.length() + 1 < MAX_PATH)
@@ -1287,6 +1321,9 @@ void FxController::renamePreset(const String& new_name)
 		SHFILEOPSTRUCT file_op = { NULL, FO_DELETE, old_path, L"",
 								   FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT, FALSE, 0, L"" };
 		SHFileOperation(&file_op);
+#else
+		File(preset.path).deleteFile();
+#endif
 
 		initPresets();
 
@@ -1308,6 +1345,7 @@ void FxController::deletePreset()
 	{
 		deleteAutoSavedPreset(preset.name);
 
+		#if JUCE_WINDOWS
 		wchar_t path[MAX_PATH] = {};
 
 		wcscpy_s(path, preset.path.toWideCharPointer());
@@ -1319,6 +1357,9 @@ void FxController::deletePreset()
 		SHFILEOPSTRUCT file_op = { NULL, FO_DELETE, path, L"",
 								   FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT, FALSE, 0, L"" };
 		SHFileOperation(&file_op);
+#else
+		File(preset.path).deleteFile();
+#endif
 
 		initPresets();
 
@@ -1374,6 +1415,7 @@ void FxController::resetPresets()
 
 		if (preset.type == FxModel::PresetType::UserPreset)
 		{
+			#if JUCE_WINDOWS
 			wchar_t path[MAX_PATH] = {};
 
 			wcscpy_s(path, preset.path.toWideCharPointer());
@@ -1385,6 +1427,9 @@ void FxController::resetPresets()
 			SHFILEOPSTRUCT file_op = { NULL, FO_DELETE, path, L"",
 									   FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT, FALSE, 0, L"" };
 			SHFileOperation(&file_op);
+#else
+			File(preset.path).deleteFile();
+#endif
 		}
 	}
 
@@ -1405,7 +1450,7 @@ void FxController::resetPresets()
 
 void FxController::exportPresets(const Array< FxModel::Preset>& presets, std::function<void (bool)> onComplete)
 {
-	auto path_name = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getFullPathName()) + L"FxSound\\Presets\\Export\\";
+	auto path_name = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets" FX_PATH_SEP L"Export" FX_PATH_SEP;
 
 	File path(path_name);
 	if (!path.exists())
@@ -1469,7 +1514,7 @@ void FxController::exportPresets(const Array< FxModel::Preset>& presets, std::fu
 
 bool FxController::importPresets(const Array<File>& preset_files, StringArray& imported_presets, StringArray& skipped_presets)
 {
-	auto path_name = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound\\Presets";
+	auto path_name = File::addTrailingSeparator(File::getSpecialLocation(File::SpecialLocationType::userApplicationDataDirectory).getFullPathName()) + L"FxSound" FX_PATH_SEP L"Presets";
 	File path(path_name);
 	if (!path.exists())
 	{
@@ -2076,6 +2121,7 @@ void FxController::setEqBandBoostCut(int band_num, float boost)
 	}
 }
 
+#if JUCE_WINDOWS
 LRESULT CALLBACK FxController::eventCallback(HWND hwnd, const UINT message, const WPARAM w_param, const LPARAM l_param)
 {
 	static auto os = SystemStats::getOperatingSystemType();
@@ -2211,6 +2257,7 @@ LRESULT CALLBACK FxController::eventCallback(HWND hwnd, const UINT message, cons
 
 	return DefWindowProc(hwnd, message, w_param, l_param);
 }
+#endif
 
 void FxController::timerCallback()
 {
@@ -2309,8 +2356,10 @@ void FxController::timerCallback()
 
 void FxController::onSoundDeviceChange(bool processing)
 {
+#if JUCE_WINDOWS
 	if (session_id_ != WTSGetActiveConsoleSessionId())
 		return; // Ignore device changes on another user session
+#endif
 
 	ScopedLock auto_lock(lock_);
 
@@ -2454,6 +2503,14 @@ bool FxController::setHotkey(const String& command, int new_mod, int new_vk)
 		hk_id = CMD_NEXT_OUTPUT;
 	}
 
+#if !JUCE_WINDOWS
+	// No global hotkeys on Linux: keep the setting so it survives, but nothing is registered.
+	if (hk_id != 0)
+	{
+		settings_.setInt(command, code);
+	}
+	return false;
+#else
 	if (hk_id != 0)
 	{
 		::UnregisterHotKey(message_window_.getHandle(), hk_id);
@@ -2477,6 +2534,7 @@ bool FxController::setHotkey(const String& command, int new_mod, int new_vk)
 	}
 
 	return false;
+#endif
 }
 
 bool FxController::isValidHotkey(int mod, int vk)
@@ -2486,6 +2544,10 @@ bool FxController::isValidHotkey(int mod, int vk)
 		return false;
 	}
 
+#if !JUCE_WINDOWS
+	juce::ignoreUnused(vk);
+	return true;
+#else
 	HKL hkl = GetKeyboardLayout(0);
 	BYTE kbd_state[256] = { 0 };
 	kbd_state[VK_CONTROL] = 0x80;
@@ -2508,6 +2570,7 @@ bool FxController::isValidHotkey(int mod, int vk)
 	}
 
 	return true;
+#endif
 }
 
 bool FxController::isHelpTooltipsHidden()
@@ -2596,6 +2659,10 @@ void FxController::setAutoUpdates(bool enable)
 
 void FxController::checkUpdates()
 {
+#if !JUCE_WINDOWS
+	// No updater on Linux: updates come from the package manager.
+	return;
+#endif
 	if (!isAudioProcessing())
 	{
 		auto current_time = std::time(nullptr);
@@ -2649,7 +2716,7 @@ bool FxController::isGpuRenderingActive() const
 
 bool FxController::canSupportGpuRendering()
 {
-#if JUCE_MAJOR_VERSION >= 8
+#if JUCE_MAJOR_VERSION >= 8 && JUCE_WINDOWS
 	return juce::SystemStats::getOperatingSystemType() > juce::SystemStats::Windows7;
 #else
 	return false;
@@ -2659,6 +2726,30 @@ bool FxController::canSupportGpuRendering()
 bool FxController::launchNewInstance()
 {
 	auto& controller = getInstance();
+
+#if !JUCE_WINDOWS
+	// A detached shell waits ~3 seconds before starting the executable, so the single instance
+	// check does not see this process while it is still exiting.
+	auto exe = File::getSpecialLocation(File::currentExecutableFile).getFullPathName();
+	pid_t pid = fork();
+	if (pid == 0)
+	{
+		setsid();
+		if (fork() == 0)
+		{
+			execl("/bin/sh", "sh", "-c", "sleep 3; exec \"$0\"", exe.toRawUTF8(), (char*)nullptr);
+		}
+		_exit(0);
+	}
+	if (pid > 0)
+	{
+		waitpid(pid, nullptr, 0);
+		controller.logMessage("Relaunching\n");
+		return true;
+	}
+	controller.logMessage("Relaunch failed\n");
+	return false;
+#else
 
 	wchar_t module_file[MAX_PATH];
 	DWORD length = GetModuleFileNameW(NULL, module_file, MAX_PATH);
@@ -2691,6 +2782,7 @@ bool FxController::launchNewInstance()
 
 	controller.logMessage("Relaunch failed\n");
 	return false;
+#endif
 }
 
 void FxController::restartApplication()
@@ -2861,6 +2953,43 @@ void FxController::setAlwaysOnTop(bool always_on_top)
 	main_window_->setAlwaysOnTop(always_on_top);
 }
 
+#if !JUCE_WINDOWS
+// XDG autostart: ~/.config/autostart/fxsound.desktop
+static File getAutostartFile()
+{
+	auto config = SystemStats::getEnvironmentVariable("XDG_CONFIG_HOME", {});
+	File dir = config.isNotEmpty() ? File(config) : File::getSpecialLocation(File::userHomeDirectory).getChildFile(".config");
+	return dir.getChildFile("autostart").getChildFile("fxsound.desktop");
+}
+
+bool FxController::isLaunchOnStartup()
+{
+	return getAutostartFile().existsAsFile();
+}
+
+void FxController::setLaunchOnStartup(bool launch_on_startup)
+{
+	auto file = getAutostartFile();
+	if (!launch_on_startup)
+	{
+		file.deleteFile();
+		return;
+	}
+
+	auto exe = File::getSpecialLocation(File::currentExecutableFile).getFullPathName();
+	String desktop;
+	desktop << "[Desktop Entry]\n"
+		<< "Type=Application\n"
+		<< "Name=FxSound\n"
+		<< "Comment=Audio enhancer\n"
+		<< "Exec=\"" << exe.replace("\"", "\\\"") << "\"\n"
+		<< "Icon=fxsound\n"
+		<< "Terminal=false\n"
+		<< "X-GNOME-Autostart-enabled=true\n";
+	file.getParentDirectory().createDirectory();
+	file.replaceWithText(desktop);
+}
+#else
 bool FxController::isLaunchOnStartup()
 {
 	HKEY hkey;
@@ -2891,9 +3020,11 @@ void FxController::setLaunchOnStartup(bool launch_on_startup)
 
 	RegCloseKey(hkey);
 }
+#endif
 
 void FxController::registerHotkeys()
 {
+#if JUCE_WINDOWS
 	if (!hotkeys_registered_)
 	{
 		int mod;
@@ -2944,10 +3075,13 @@ void FxController::registerHotkeys()
 
 		hotkeys_registered_ = true;
 	}
+#endif
+	// No global hotkeys on Linux (see SysInfo::canSupportHotkeys()).
 }
 
 void FxController::unregisterHotkeys()
 {
+#if JUCE_WINDOWS
 	if (hotkeys_registered_)
 	{
 		::UnregisterHotKey(message_window_.getHandle(), CMD_ON_OFF);
@@ -2957,6 +3091,7 @@ void FxController::unregisterHotkeys()
 		::UnregisterHotKey(message_window_.getHandle(), CMD_NEXT_OUTPUT);
 		hotkeys_registered_ = false;
 	}
+#endif
 }
 
 void FxController::getSpectrumBandValues(Array<float>& band_values)
@@ -2981,9 +3116,7 @@ void FxController::getSpectrumBandValues(Array<float>& band_values)
 
 String FxController::FormatString(const String& format, const String& arg)
 {
-	wchar_t buffer[1024];
-
-	swprintf_s(buffer, format.toWideCharPointer(), arg.toWideCharPointer());
-
-	return String(buffer);
+	// The translated formats hold a single %s. Substituting it directly behaves the same on every
+	// platform (glibc's swprintf would read %s as a narrow string).
+	return format.replaceFirstOccurrenceOf("%s", arg);
 }

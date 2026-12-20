@@ -9,9 +9,27 @@ environment and drive presets, EQ, effects, and output device selection.
 Windows-only (it shells out to `FxSound.exe`/`fxdiag.exe` and uses the
 Windows registry/process APIs to find and drive them).
 
+## Linux
+
+The same server runs on Linux against the Linux build of FxSound
+(`FxSound` + `fxdiag/linux/fxdiag`, a script that reads PipeWire with
+`pw-dump`). Status is read from `~/.config/FxSound/status.json`, and
+command lines reach the running FxSound through its Unix socket in
+`$XDG_RUNTIME_DIR` (see `fxsound/Source/Linux/FxSingleInstance.cpp`).
+
+```sh
+cd fxmcp
+make            # dist/fxmcp
+make install    # copies fxmcp and fxdiag next to the FxSound build
+```
+
+`fxmcp` looks for `FxSound` and `fxdiag` next to itself, then in
+`/opt/fxsound`, `/usr/local/bin`, `/usr/bin` and `PATH`; `FXSOUND_EXE` and
+`FXDIAG_EXE` override that.
+
 ## Requirements
 
-- Windows
+- Windows (or Linux with PipeWire, see above)
 - [FxSound](https://fxsound.com) installed
 - Go 1.26+ (only needed to build from source)
 

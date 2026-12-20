@@ -360,3 +360,6 @@ MigrationBackup/
 
 # Linux CMake build output
 /build/
+
+# JUCE (downloaded for the Linux build, not part of the repo)
+/third_party/

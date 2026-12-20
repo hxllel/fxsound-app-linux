@@ -18,6 +18,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "SysInfo.h"
 
+#if JUCE_WINDOWS
+
 void SysInfo::enumAudioOutputs(StringArray& audioOutputNames)
 {
 	HRESULT hRes = S_OK;
@@ -95,7 +97,7 @@ String SysInfo::getAudioOutputName(IMMDevice *pDevice)
 	return audioOutputName;
 }
 
-bool SysInfo::isServiceRunning(LPCWSTR service_name)
+bool SysInfo::isServiceRunning(const wchar_t* service_name)
 {
     SC_HANDLE sch = OpenSCManager(NULL, NULL, SC_MANAGER_ALL_ACCESS);
     if (sch == NULL) 
@@ -139,3 +141,31 @@ bool SysInfo::isRemoteSession()
 {
 	return GetSystemMetrics(SM_REMOTESESSION) != FALSE;
 }
+
+#else // Linux
+
+// Audio outputs come from PipeWire through AudioPassthru::getSoundDevices(); nothing to do here.
+void SysInfo::enumAudioOutputs(StringArray& audioOutputNames)
+{
+	audioOutputNames.clear();
+}
+
+// Windows services (the FxSound driver service) do not exist on Linux.
+bool SysInfo::isServiceRunning(const wchar_t*)
+{
+	return false;
+}
+
+// Global hotkeys are not available: Wayland does not allow an app to grab keys system wide.
+// The commands are reachable from the tray menu and the command line instead.
+bool SysInfo::canSupportHotkeys()
+{
+	return false;
+}
+
+bool SysInfo::isRemoteSession()
+{
+	return false;
+}
+
+#endif

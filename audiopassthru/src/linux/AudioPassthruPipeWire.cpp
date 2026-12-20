@@ -39,6 +39,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * (default.configured.audio.sink), which is what desktop settings and wpctl use. If this process
  * dies, PipeWire removes the sink and WirePlumber falls back to a real device by itself.
  *
+ * Volume (same behaviour as the Windows build, sndDevicesVolCallbacks.cpp): there is ONE volume.
+ * The desktop's volume control moves fxsound_sink. PipeWire would apply it to the samples before
+ * process() (and the real device would then apply its own volume on top). Instead the sink keeps
+ * its software volume (softVolumes/softMute) at unity, so the DSP gets the full-level signal as
+ * with the WASAPI loopback on Windows, and the sink's volume/mute are copied to the real device,
+ * which applies it once. Changes on the real device (headset buttons, its own slider) are copied
+ * back to the sink, and selecting a device takes over that device's volume.
+ *
  * Threading:
  *  - PipeWire objects live on a pw_thread_loop; every call from the GUI takes the loop lock.
  *  - process() callbacks run on the PipeWire data (real-time) thread: no locks, no allocation.
@@ -52,11 +60,16 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <pipewire/pipewire.h>
 #include <pipewire/extensions/metadata.h>
 #include <spa/param/audio/format-utils.h>
+#include <spa/param/props.h>
+#include <spa/param/route.h>
 #include <spa/pod/builder.h>
+#include <spa/pod/iter.h>
+#include <spa/pod/parser.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -85,6 +98,10 @@ namespace
 	constexpr uint32_t kScratchFrames = 4096;       // DSP is fed in chunks of at most this many frames.
 	constexpr auto kNotifyDebounce = std::chrono::milliseconds(150);
 	constexpr auto kReconnectInterval = std::chrono::seconds(2);
+	// A volume we set on the device comes back as an event, possibly after newer changes while a
+	// slider is being dragged: device events this soon after our own change are echoes.
+	constexpr auto kVolumeEchoWindow = std::chrono::milliseconds(400);
+	constexpr uint32_t kMaxVolumeChannels = 64;
 
 	std::wstring utf8ToWide(const char* s)
 	{
@@ -239,7 +256,100 @@ namespace
 		pw_node* proxy = nullptr;
 		spa_hook listener{};
 		void* owner = nullptr;
+
+		// Volume (from the node's Props) and where to set it: the device route, when there is one.
+		uint32_t device_id = SPA_ID_INVALID;
+		int route_device = -1;                    // card.profile.device
+		std::vector<float> volumes;
+		bool mute = false;
+		bool have_volume = false;
 	};
+
+	struct DeviceEntry
+	{
+		uint32_t id = 0;
+		pw_device* proxy = nullptr;
+		spa_hook listener{};
+		void* owner = nullptr;
+		std::map<int, int> output_routes;          // route device -> active route index
+	};
+
+	bool sameVolume(const std::vector<float>& a, bool a_mute, const std::vector<float>& b, bool b_mute)
+	{
+		if (a_mute != b_mute)
+			return false;
+		if (a.empty() || b.empty())
+			return a.empty() && b.empty();
+		// Compare the average (channel counts can differ: stereo sink, 5.1 device) on the cubic scale
+		// desktop sliders use, so small steps at low volume still count as changes.
+		float sa = 0.0f, sb = 0.0f;
+		for (float v : a) sa += v;
+		for (float v : b) sb += v;
+		return std::fabs(std::cbrt(sa / a.size()) - std::cbrt(sb / b.size())) < 0.005f;
+	}
+
+	// Maps a volume vector to `channels` entries: copied when the counts match, else the average.
+	std::vector<float> mapVolumes(const std::vector<float>& v, size_t channels)
+	{
+		if (channels == 0)
+			channels = 2;
+		if (v.size() == channels)
+			return v;
+		float sum = 0.0f;
+		for (float x : v) sum += x;
+		return std::vector<float>(channels, v.empty() ? 1.0f : sum / v.size());
+	}
+
+	// Reads channelVolumes / mute from a Props object. Events may carry only some of them.
+	// soft_unity (optional) tells whether the software volume is already unity and unmuted.
+	void parseVolumeProps(const spa_pod* param, std::vector<float>& volumes, bool& have_volumes, bool& mute, bool& have_mute, bool* soft_unity = nullptr)
+	{
+		have_volumes = have_mute = false;
+		if (soft_unity != nullptr)
+			*soft_unity = true;
+		if (param == nullptr || !spa_pod_is_object(param))
+			return;
+		const spa_pod_object* obj = reinterpret_cast<const spa_pod_object*>(param);
+		const spa_pod_prop* prop;
+		SPA_POD_OBJECT_FOREACH(obj, prop)
+		{
+			if (prop->key == SPA_PROP_channelVolumes)
+			{
+				float values[kMaxVolumeChannels];
+				uint32_t n = spa_pod_copy_array(&prop->value, SPA_TYPE_Float, values, kMaxVolumeChannels);
+				if (n > 0)
+				{
+					volumes.assign(values, values + n);
+					have_volumes = true;
+				}
+			}
+			else if (prop->key == SPA_PROP_mute)
+			{
+				bool m = false;
+				if (spa_pod_get_bool(&prop->value, &m) == 0)
+				{
+					mute = m;
+					have_mute = true;
+				}
+			}
+			else if (soft_unity != nullptr && prop->key == SPA_PROP_softVolumes)
+			{
+				float values[kMaxVolumeChannels];
+				uint32_t n = spa_pod_copy_array(&prop->value, SPA_TYPE_Float, values, kMaxVolumeChannels);
+				for (uint32_t i = 0; i < n; ++i)
+				{
+					if (values[i] != 1.0f)
+						*soft_unity = false;
+				}
+			}
+			else if (soft_unity != nullptr && prop->key == SPA_PROP_softMute)
+			{
+				bool m = false;
+				if (spa_pod_get_bool(&prop->value, &m) == 0 && m)
+					*soft_unity = false;
+			}
+		}
+	}
 }
 
 class AudioPassthruPrivate
@@ -279,12 +389,22 @@ private:
 	void queueDeviceNotification();
 	void notifierMain();
 
+	// Volume mirroring (loop lock held).
+	void onSinkProps(const spa_pod* param);
+	void onTargetVolumeChanged(const NodeEntry& node);
+	void syncSinkFromTarget();
+	void setSinkVolume(const std::vector<float>& volumes, bool mute);
+	void setDeviceVolume(const NodeEntry& node, const std::vector<float>& volumes, bool mute);
+	void writeSinkProps();
+
 	// PipeWire callbacks (loop thread).
 	static void onCoreDone(void* data, uint32_t id, int seq);
 	static void onCoreError(void* data, uint32_t id, int seq, int res, const char* message);
 	static void onRegistryGlobal(void* data, uint32_t id, uint32_t permissions, const char* type, uint32_t version, const spa_dict* props);
 	static void onRegistryGlobalRemove(void* data, uint32_t id);
 	static void onNodeInfo(void* data, const pw_node_info* info);
+	static void onNodeParam(void* data, int seq, uint32_t id, uint32_t index, uint32_t next, const spa_pod* param);
+	static void onDeviceParam(void* data, int seq, uint32_t id, uint32_t index, uint32_t next, const spa_pod* param);
 	static int onMetadataProperty(void* data, uint32_t subject, const char* key, const char* type, const char* value);
 	static void onSinkParamChanged(void* data, uint32_t id, const spa_pod* param);
 	static void onOutputStateChanged(void* data, pw_stream_state old, pw_stream_state state, const char* error);
@@ -306,6 +426,7 @@ private:
 	pw_core_events core_events_{};
 	pw_registry_events registry_events_{};
 	pw_node_events node_events_{};
+	pw_device_events device_events_{};
 	pw_metadata_events metadata_events_{};
 	pw_stream_events sink_events_{};
 	pw_stream_events output_events_{};
@@ -322,6 +443,13 @@ private:
 	std::atomic<bool> output_failed_{false};
 
 	std::map<uint32_t, std::unique_ptr<NodeEntry>> nodes_;
+	std::map<uint32_t, std::unique_ptr<DeviceEntry>> devices_;
+
+	// Volume mirroring state (loop thread).
+	std::vector<float> sink_volumes_;
+	bool sink_mute_ = false;
+	std::string volume_synced_target_;         // real device whose volume the sink has taken over
+	std::chrono::steady_clock::time_point device_set_time_{};
 	std::string default_sink_;               // effective default (default.audio.sink)
 	std::string target_sink_;                // real device FxSound plays to
 	int pending_seq_ = -1;
@@ -371,6 +499,10 @@ AudioPassthruPrivate::AudioPassthruPrivate()
 
 	node_events_.version = PW_VERSION_NODE_EVENTS;
 	node_events_.info = &AudioPassthruPrivate::onNodeInfo;
+	node_events_.param = &AudioPassthruPrivate::onNodeParam;
+
+	device_events_.version = PW_VERSION_DEVICE_EVENTS;
+	device_events_.param = &AudioPassthruPrivate::onDeviceParam;
 
 	metadata_events_.version = PW_VERSION_METADATA_EVENTS;
 	metadata_events_.property = &AudioPassthruPrivate::onMetadataProperty;
@@ -520,6 +652,18 @@ void AudioPassthruPrivate::disconnect()
 			}
 		}
 		nodes_.clear();
+
+		for (auto& kv : devices_)
+		{
+			if (kv.second->proxy != nullptr)
+			{
+				spa_hook_remove(&kv.second->listener);
+				pw_proxy_destroy(reinterpret_cast<pw_proxy*>(kv.second->proxy));
+			}
+		}
+		devices_.clear();
+		sink_volumes_.clear();
+		volume_synced_target_.clear();
 
 		if (metadata_ != nullptr)
 		{
@@ -844,6 +988,9 @@ void AudioPassthruPrivate::setAsPlaybackDevice(const SoundDevice& sound_device)
 		// processTimer() then adopts it as the target and moves the default to the FxSound sink.
 		target_sink_ = name;
 		setDefaultSink(name);
+		// Don't wait for the metadata event: until it arrives processTimer() would still see the
+		// old default and "follow" it straight back to the previous device.
+		default_sink_ = name;
 	}
 	pw_thread_loop_unlock(loop_);
 }
@@ -936,6 +1083,10 @@ int AudioPassthruPrivate::processTimer()
 
 		if (sink != nullptr && default_sink_ != kSinkNodeName)
 			setDefaultSink(kSinkNodeName);
+
+		// A newly selected device: the FxSound volume takes over its volume (as on Windows).
+		if (volume_synced_target_ != target_sink_)
+			syncSinkFromTarget();
 	}
 
 	pw_thread_loop_unlock(loop_);
@@ -1027,6 +1178,26 @@ void AudioPassthruPrivate::onRegistryGlobal(void* data, uint32_t id, uint32_t /*
 		return;
 	}
 
+	if (std::strcmp(type, PW_TYPE_INTERFACE_Device) == 0)
+	{
+		const char* device_class = dictGet(props, PW_KEY_MEDIA_CLASS);
+		if (device_class == nullptr || std::strcmp(device_class, "Audio/Device") != 0)
+			return;
+
+		auto device = std::make_unique<DeviceEntry>();
+		device->id = id;
+		device->owner = self;
+		device->proxy = static_cast<pw_device*>(pw_registry_bind(self->registry_, id, PW_TYPE_INTERFACE_Device, PW_VERSION_DEVICE, 0));
+		if (device->proxy != nullptr)
+		{
+			pw_device_add_listener(device->proxy, &device->listener, &self->device_events_, device.get());
+			uint32_t ids[] = { SPA_PARAM_Route };
+			pw_device_subscribe_params(device->proxy, ids, 1);
+		}
+		self->devices_[id] = std::move(device);
+		return;
+	}
+
 	if (std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
 		return;
 
@@ -1045,7 +1216,14 @@ void AudioPassthruPrivate::onRegistryGlobal(void* data, uint32_t id, uint32_t /*
 	// Global props are a subset; bind to get audio.channels, node.virtual, profile, etc.
 	entry->proxy = static_cast<pw_node*>(pw_registry_bind(self->registry_, id, PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, 0));
 	if (entry->proxy != nullptr)
+	{
 		pw_node_add_listener(entry->proxy, &entry->listener, &self->node_events_, entry.get());
+		if (!entry->is_ours)
+		{
+			uint32_t ids[] = { SPA_PARAM_Props };
+			pw_node_subscribe_params(entry->proxy, ids, 1);
+		}
+	}
 
 	bool ours = entry->is_ours;
 	self->nodes_[id] = std::move(entry);
@@ -1064,6 +1242,18 @@ void AudioPassthruPrivate::onRegistryGlobalRemove(void* data, uint32_t id)
 		pw_proxy_destroy(reinterpret_cast<pw_proxy*>(self->metadata_));
 		self->metadata_ = nullptr;
 		self->metadata_id_ = SPA_ID_INVALID;
+		return;
+	}
+
+	auto dev = self->devices_.find(id);
+	if (dev != self->devices_.end())
+	{
+		if (dev->second->proxy != nullptr)
+		{
+			spa_hook_remove(&dev->second->listener);
+			pw_proxy_destroy(reinterpret_cast<pw_proxy*>(dev->second->proxy));
+		}
+		self->devices_.erase(dev);
 		return;
 	}
 
@@ -1101,6 +1291,8 @@ void AudioPassthruPrivate::onNodeInfo(void* data, const pw_node_info* info)
 	if (const char* v = dictGet(p, "device.profile.name")) entry->profile = v;
 	if (const char* v = dictGet(p, "device.form-factor")) entry->form_factor = v;
 	if (const char* v = dictGet(p, "device.api")) entry->api = v;
+	if (const char* v = dictGet(p, PW_KEY_DEVICE_ID)) entry->device_id = static_cast<uint32_t>(std::strtoul(v, nullptr, 10));
+	if (const char* v = dictGet(p, "card.profile.device")) entry->route_device = std::atoi(v);
 	entry->is_virtual = isTrue(dictGet(p, PW_KEY_NODE_VIRTUAL));
 	entry->is_ours = (entry->name == kSinkNodeName) || (dictGet(p, kRoleProp) != nullptr);
 
@@ -1148,6 +1340,11 @@ int AudioPassthruPrivate::onMetadataProperty(void* data, uint32_t subject, const
 void AudioPassthruPrivate::onSinkParamChanged(void* data, uint32_t id, const spa_pod* param)
 {
 	auto* self = static_cast<AudioPassthruPrivate*>(data);
+	if (param != nullptr && id == SPA_PARAM_Props)
+	{
+		self->onSinkProps(param);
+		return;
+	}
 	if (param == nullptr || id != SPA_PARAM_Format)
 		return;
 
@@ -1174,6 +1371,171 @@ void AudioPassthruPrivate::onOutputStateChanged(void* data, pw_stream_state /*ol
 		self->output_failed_.store(true);
 		self->playback_available_.store(false);
 	}
+}
+
+void AudioPassthruPrivate::onNodeParam(void* data, int /*seq*/, uint32_t id, uint32_t /*index*/, uint32_t /*next*/, const spa_pod* param)
+{
+	auto* entry = static_cast<NodeEntry*>(data);
+	auto* self = static_cast<AudioPassthruPrivate*>(entry->owner);
+	if (id != SPA_PARAM_Props || param == nullptr || entry->is_ours)
+		return;
+
+	bool have_volumes, have_mute;
+	parseVolumeProps(param, entry->volumes, have_volumes, entry->mute, have_mute);
+	if (!have_volumes && !have_mute)
+		return;
+	entry->have_volume = entry->have_volume || have_volumes;
+
+	if (entry->name == self->target_sink_ && self->sink_stream_ != nullptr)
+		self->onTargetVolumeChanged(*entry);
+}
+
+void AudioPassthruPrivate::onDeviceParam(void* data, int /*seq*/, uint32_t id, uint32_t /*index*/, uint32_t /*next*/, const spa_pod* param)
+{
+	auto* device = static_cast<DeviceEntry*>(data);
+	if (id != SPA_PARAM_Route || param == nullptr)
+		return;
+
+	int32_t index = -1, route_device = -1;
+	uint32_t direction = SPA_DIRECTION_INPUT;
+	if (spa_pod_parse_object(param, SPA_TYPE_OBJECT_ParamRoute, nullptr,
+			SPA_PARAM_ROUTE_index, SPA_POD_Int(&index),
+			SPA_PARAM_ROUTE_direction, SPA_POD_Id(&direction),
+			SPA_PARAM_ROUTE_device, SPA_POD_Int(&route_device)) < 0)
+		return;
+
+	if (direction == SPA_DIRECTION_OUTPUT && route_device >= 0)
+		device->output_routes[route_device] = index;
+}
+
+// The desktop (or anything else) changed the FxSound volume.
+void AudioPassthruPrivate::onSinkProps(const spa_pod* param)
+{
+	bool have_volumes, have_mute, soft_unity;
+	parseVolumeProps(param, sink_volumes_, have_volumes, sink_mute_, have_mute, &soft_unity);
+	if (!have_volumes && !have_mute)
+		return;
+
+	// PipeWire just made the new volume the software volume too: put that back to unity.
+	if (!soft_unity || have_volumes || have_mute)
+		writeSinkProps();
+
+	// Until the sink has taken over the device's volume, its own (restored) volume is not the
+	// user's choice: don't push it onto the device.
+	const NodeEntry* target = findNodeByName(target_sink_);
+	if (target == nullptr || !isRealSink(*target) || sink_volumes_.empty() || volume_synced_target_ != target->name)
+		return;
+	if (target->have_volume && sameVolume(sink_volumes_, sink_mute_, target->volumes, target->mute))
+		return;
+
+	setDeviceVolume(*target, sink_volumes_, sink_mute_);
+}
+
+// The real device's volume changed (its own buttons, or the echo of our change).
+void AudioPassthruPrivate::onTargetVolumeChanged(const NodeEntry& node)
+{
+	if (volume_synced_target_ != node.name)
+	{
+		// First volume report of a newly selected device.
+		syncSinkFromTarget();
+		return;
+	}
+
+	if (std::chrono::steady_clock::now() - device_set_time_ < kVolumeEchoWindow)
+		return;
+	if (!node.have_volume || sameVolume(sink_volumes_, sink_mute_, node.volumes, node.mute))
+		return;
+
+	setSinkVolume(node.volumes, node.mute);
+}
+
+// Selecting a device: the FxSound volume shows (and keeps) that device's volume.
+void AudioPassthruPrivate::syncSinkFromTarget()
+{
+	const NodeEntry* target = findNodeByName(target_sink_);
+	if (target == nullptr || !isRealSink(*target) || !target->have_volume || sink_stream_ == nullptr)
+		return; // onNodeParam() calls back here once the device reports its volume
+
+	volume_synced_target_ = target->name;
+	if (!sameVolume(sink_volumes_, sink_mute_, target->volumes, target->mute))
+		setSinkVolume(target->volumes, target->mute);
+}
+
+void AudioPassthruPrivate::setSinkVolume(const std::vector<float>& volumes, bool mute)
+{
+	if (sink_stream_ == nullptr || volumes.empty())
+		return;
+	// No param_changed comes back for Props we set ourselves: update the state here.
+	sink_volumes_ = mapVolumes(volumes, kChannels);
+	sink_mute_ = mute;
+	writeSinkProps();
+}
+
+// Publishes the sink's volume/mute (what the desktop shows) with the software volume at unity,
+// so PipeWire does not apply it to the samples: the real device does (see the top of the file).
+void AudioPassthruPrivate::writeSinkProps()
+{
+	if (sink_stream_ == nullptr || sink_volumes_.empty())
+		return;
+	std::vector<float> v = mapVolumes(sink_volumes_, kChannels);
+	const float unity[kChannels] = { 1.0f, 1.0f };
+
+	uint8_t buffer[1024];
+	spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+	auto* param = static_cast<const spa_pod*>(spa_pod_builder_add_object(&b,
+		SPA_TYPE_OBJECT_Props, SPA_PARAM_Props,
+		SPA_PROP_channelVolumes, SPA_POD_Array(sizeof(float), SPA_TYPE_Float, static_cast<uint32_t>(v.size()), v.data()),
+		SPA_PROP_mute, SPA_POD_Bool(sink_mute_),
+		SPA_PROP_softVolumes, SPA_POD_Array(sizeof(float), SPA_TYPE_Float, kChannels, unity),
+		SPA_PROP_softMute, SPA_POD_Bool(false)));
+	pw_stream_set_param(sink_stream_, SPA_PARAM_Props, param);
+}
+
+// Sets the volume where the desktop would: on the device route (ALSA, Bluetooth), else on the node.
+void AudioPassthruPrivate::setDeviceVolume(const NodeEntry& node, const std::vector<float>& volumes, bool mute)
+{
+	std::vector<float> v = mapVolumes(volumes, !node.volumes.empty() ? node.volumes.size() : (node.channels != 0 ? node.channels : 2));
+
+	uint8_t buffer[2048];
+	spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+	spa_pod_frame f[2];
+
+	auto device = devices_.find(node.device_id);
+	if (device != devices_.end() && device->second->proxy != nullptr && node.route_device >= 0)
+	{
+		auto route = device->second->output_routes.find(node.route_device);
+		if (route != device->second->output_routes.end())
+		{
+			spa_pod_builder_push_object(&b, &f[0], SPA_TYPE_OBJECT_ParamRoute, SPA_PARAM_Route);
+			spa_pod_builder_add(&b,
+				SPA_PARAM_ROUTE_index, SPA_POD_Int(route->second),
+				SPA_PARAM_ROUTE_device, SPA_POD_Int(node.route_device),
+				0);
+			spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_props, 0);
+			spa_pod_builder_push_object(&b, &f[1], SPA_TYPE_OBJECT_Props, SPA_PARAM_Route);
+			spa_pod_builder_add(&b,
+				SPA_PROP_channelVolumes, SPA_POD_Array(sizeof(float), SPA_TYPE_Float, static_cast<uint32_t>(v.size()), v.data()),
+				SPA_PROP_mute, SPA_POD_Bool(mute),
+				0);
+			spa_pod_builder_pop(&b, &f[1]);
+			spa_pod_builder_add(&b, SPA_PARAM_ROUTE_save, SPA_POD_Bool(true), 0);
+			auto* param = static_cast<spa_pod*>(spa_pod_builder_pop(&b, &f[0]));
+			device_set_time_ = std::chrono::steady_clock::now();
+			pw_device_set_param(device->second->proxy, SPA_PARAM_Route, 0, param);
+			return;
+		}
+	}
+
+	if (node.proxy == nullptr)
+		return;
+	spa_pod_builder_push_object(&b, &f[0], SPA_TYPE_OBJECT_Props, SPA_PARAM_Props);
+	spa_pod_builder_add(&b,
+		SPA_PROP_channelVolumes, SPA_POD_Array(sizeof(float), SPA_TYPE_Float, static_cast<uint32_t>(v.size()), v.data()),
+		SPA_PROP_mute, SPA_POD_Bool(mute),
+		0);
+	auto* param = static_cast<spa_pod*>(spa_pod_builder_pop(&b, &f[0]));
+	device_set_time_ = std::chrono::steady_clock::now();
+	pw_node_set_param(node.proxy, SPA_PARAM_Props, 0, param);
 }
 
 /* ---------------------------------------------------------------------------------------------

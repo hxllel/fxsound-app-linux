@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxSystemTrayView.h"
 #include "../Utils/SysInfo/SysInfo.h"
 
+#if JUCE_WINDOWS
 // {A8E96325-5269-443C-A0D8-0D02562FE553}
 const GUID FxSystemTrayView::trayIconGuid_ =
 { 0xa8e96325, 0x5269, 0x443c, { 0xa0, 0xd8, 0xd, 0x2, 0x56, 0x2f, 0xe5, 0x53 } };
@@ -65,6 +66,8 @@ FxSystemTrayView::~FxSystemTrayView()
     removeFromDesktop();
 }
 
+#endif
+
 void FxSystemTrayView::modelChanged(FxModel::Event model_event)
 {
     if (!FxController::getInstance().isNotificationsHidden() && model_event == FxModel::Event::Notification)
@@ -73,6 +76,7 @@ void FxSystemTrayView::modelChanged(FxModel::Event model_event)
     }
 }
 
+#if JUCE_WINDOWS
 void FxSystemTrayView::setStatus(bool power, bool processing)
 {
     HINSTANCE hInst = GetModuleHandle(NULL);
@@ -217,6 +221,8 @@ void FxSystemTrayView::addIcon()
     setVisible(true);
 }
 
+#endif
+
 void FxSystemTrayView::showContextMenu()
 {    
     PopupMenu context_menu;
@@ -327,10 +333,12 @@ void FxSystemTrayView::showContextMenu()
     context_menu.addItem(donate);
     context_menu.addItem(exit);
 
+#if JUCE_WINDOWS
     HWND hWnd = (HWND)getWindowHandle();
 
     SetFocus(hWnd);
     SetForegroundWindow(hWnd);
+#endif
 
     context_menu.showMenuAsync(PopupMenu::Options()
         .withTargetComponent(this)
@@ -390,6 +398,7 @@ void FxSystemTrayView::addOutputDeviceMenu(PopupMenu* context_menu)
     }
 }
 
+#if JUCE_WINDOWS
 void FxSystemTrayView::showNotification()
 {
     String message;
@@ -428,6 +437,8 @@ void FxSystemTrayView::showNotification()
     }
 }
 
+#endif
+
 String FxSystemTrayView::getTruncatedText(const String& text, int max_length)
 {
     if (text.length() <= max_length)
@@ -440,6 +451,7 @@ String FxSystemTrayView::getTruncatedText(const String& text, int max_length)
     }
 }
 
+#if JUCE_WINDOWS
 LRESULT CALLBACK FxSystemTrayView::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
     auto tray_view = reinterpret_cast<FxSystemTrayView*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
@@ -485,3 +497,4 @@ LRESULT CALLBACK FxSystemTrayView::wndProc(HWND hwnd, UINT message, WPARAM wPara
 
     return 0;
 }
+#endif

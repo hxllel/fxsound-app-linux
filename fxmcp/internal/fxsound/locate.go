@@ -129,3 +129,12 @@ func registryInstallDirs() []string {
 	}
 	return dirs
 }
+
+// fxsoundDataDir is where FxSound keeps status.json: %APPDATA%\FxSound.
+func fxsoundDataDir() (string, error) {
+	appData := os.Getenv("APPDATA")
+	if appData == "" {
+		return "", newError(ErrKindUnknown, nil, "%%APPDATA%% not set")
+	}
+	return filepath.Join(appData, "FxSound"), nil
+}

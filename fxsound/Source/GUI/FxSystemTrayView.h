@@ -29,7 +29,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 /*
 */
 
+#if JUCE_WINDOWS
 class FxSystemTrayView : public Component, public FxModel::Listener
+#else
+// Linux: JUCE's tray icon (XEmbed; shown by KDE, XFCE, Cinnamon, MATE, and by GNOME with the
+// AppIndicator extension through its XEmbed support).
+class FxSystemTrayView : public SystemTrayIconComponent, public FxModel::Listener
+#endif
 {
 public:
 	FxSystemTrayView();
@@ -47,10 +53,14 @@ private:
 	static constexpr int MENU_ID_EXIT = 5;
 	static constexpr int PRESET_MENU_ID_START = 101;
 	static constexpr int OUTPUT_MENU_ID_START = 201;
+#if JUCE_WINDOWS
 	static constexpr int WMAPP_FXTRAYICON = WM_APP + 1;
 	static const GUID trayIconGuid_;
 
 	static LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+#else
+	void mouseDown(const MouseEvent& e) override;
+#endif
 
 	void addIcon();
 	void showContextMenu();
@@ -60,8 +70,10 @@ private:
 
 	bool custom_notification_;
 	FxNotification notification_;
+#if JUCE_WINDOWS
 	WNDPROC componentWndProc_;
 	UINT taskbar_created_message_;
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxSystemTrayView)
 };

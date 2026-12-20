@@ -23,6 +23,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxPresetExportDialog.h"
 #include "FxPresetImportDialog.h"
 #include "FxPresetNameEditor.h"
+#if !JUCE_WINDOWS
+#include "../Linux/FxLinuxIcons.h"
+#endif
 
 class FxPresetMenuItem : public PopupMenu::CustomComponent, private TextEditor::Listener
 {
@@ -253,12 +256,19 @@ void FxMainWindow::show()
 	auto* peer = getPeer();
 	if (peer)
 	{
+#if JUCE_WINDOWS
 		HWND hwnd = (HWND)peer->getNativeHandle();
 		if (IsIconic(hwnd)) // If minimized, restore first
 			ShowWindow(hwnd, SW_RESTORE);
 
 		SetForegroundWindow(hwnd); // Bring to front
 		SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+#else
+		if (peer->isMinimised()) // If minimized, restore first
+			peer->setMinimised(false);
+		peer->toFront(true);
+		peer->grabFocus();
+#endif
 	}
 }
 
@@ -365,6 +375,10 @@ void FxMainWindow::setResizeImage()
 
 void FxMainWindow::setIcon(bool power, bool processing)
 {
+#if !JUCE_WINDOWS
+	if (auto* peer = getPeer())
+		peer->setIcon(FxLinuxIcons::getImage(FxLinuxIcons::statusFor(power, processing)));
+#else
 	HINSTANCE hInst = GetModuleHandle(NULL);
 	HWND hWnd = (HWND)getWindowHandle();
 
@@ -399,6 +413,7 @@ void FxMainWindow::setIcon(bool power, bool processing)
 	{
 		DestroyIcon(curr_icon);
 	}
+#endif
 }
 
 void FxMainWindow::enablePowerButton(bool enable)
@@ -433,6 +448,7 @@ bool FxMainWindow::keyPressed(const KeyPress& key)
 void FxMainWindow::visibilityChanged()
 {
 	auto* peer = getPeer();
+#if JUCE_WINDOWS
 	if (peer)
 	{
 		HWND hwnd = (HWND)peer->getNativeHandle();
@@ -442,6 +458,9 @@ void FxMainWindow::visibilityChanged()
 			SetWindowLong(hwnd, GWL_STYLE, style | WS_MINIMIZEBOX);
 		}
 	}
+#else
+	juce::ignoreUnused(peer);
+#endif
 }
 
 void FxMainWindow::showMenu()
@@ -581,7 +600,12 @@ void FxMainWindow::buttonClicked(Button* button)
 	{
 		if (isOnDesktop())
 		{
+#if JUCE_WINDOWS
 			ShowWindow((HWND)getWindowHandle(), SW_MINIMIZE);
+#else
+			if (auto* peer = getPeer())
+				peer->setMinimised(true);
+#endif
 		}
 	}
 }

@@ -70,11 +70,11 @@ type Status struct {
 }
 
 func statusFilePath() (string, error) {
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		return "", newError(ErrKindUnknown, nil, "%%APPDATA%% not set")
+	dir, err := fxsoundDataDir()
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(appData, "FxSound", "status.json"), nil
+	return filepath.Join(dir, "status.json"), nil
 }
 
 // ReadStatus spawns "FxSound.exe --status" and reads back the resulting
