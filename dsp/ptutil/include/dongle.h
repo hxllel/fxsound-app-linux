@@ -18,7 +18,7 @@
 
 /* dongle.cpp */
 int PT_DECLSPEC dongleCheckValid(int *, CSlout *);
-int PT_DECLSPEC dongleWriteMemory(int, unsigned long, CSlout *hp_slout);
-int PT_DECLSPEC dongleReadMemory(int, unsigned long *, CSlout *hp_slout);
+int PT_DECLSPEC dongleWriteMemory(int, pt_ulong32, CSlout *hp_slout);
+int PT_DECLSPEC dongleReadMemory(int, pt_ulong32 *, CSlout *hp_slout);
 
 #endif //_DONGLE_H_

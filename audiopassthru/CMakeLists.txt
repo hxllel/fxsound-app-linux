@@ -25,4 +25,9 @@ option(FXAUDIOPASSTHRU_BUILD_TEST "Build the fxpassthru_test command-line tool" 
 if(FXAUDIOPASSTHRU_BUILD_TEST)
   add_executable(fxpassthru_test tools/fxpassthru_test.cpp)
   target_link_libraries(fxpassthru_test PRIVATE fxaudiopassthru)
+  # Built from the top-level CMakeLists.txt, the real DSP engine is available: use it.
+  if(TARGET dfxdsp)
+    target_link_libraries(fxpassthru_test PRIVATE dfxdsp)
+    target_compile_definitions(fxpassthru_test PRIVATE FXPASSTHRU_WITH_DSP=1)
+  endif()
 endif()

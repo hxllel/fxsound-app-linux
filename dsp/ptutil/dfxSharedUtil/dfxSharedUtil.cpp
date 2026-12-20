@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "slout.h"
 #include "mry.h"
-#include "file.h"
+#include "File.h"
 #include "reg.h"
 
 #include "u_dfxSharedUtil.h"
@@ -136,7 +136,7 @@ int dfxSharedUtil_RegistryGetTopSharedFolderPath(PT_HANDLE *hp_dfxSharedUtil, wc
 	if (wcp_top_shared_folder_path == NULL)
 		return(NOT_OKAY);
 
-	swprintf(wcp_top_shared_folder_path, L"");
+	swprintf(wcp_top_shared_folder_path, PT_MAX_PATH_STRLEN, L"");
 
 	swprintf(wcp_full_key_path, L"%s\\%s\\%s\\%s", DFXP_REGISTRY_TOP_WIDE, 
 			     DFXP_REGISTRY_DFX_PRODUCT_NAME_WIDE, 
@@ -144,7 +144,7 @@ int dfxSharedUtil_RegistryGetTopSharedFolderPath(PT_HANDLE *hp_dfxSharedUtil, wc
 		        DFXP_REGISTRY_TOP_SHARED_FOLDER_WIDE);
 
 	if (regReadKey_Wide(REG_LOCAL_MACHINE, wcp_full_key_path, &key_exists, wcp_top_shared_folder_path,
-				(unsigned long)DFXP_REGISTRY_BUFFER_LENGTH) != OKAY)
+				(pt_ulong32)DFXP_REGISTRY_BUFFER_LENGTH) != OKAY)
 	         return(NOT_OKAY);
 
 	return(OKAY);
@@ -189,7 +189,7 @@ int PT_DECLSPEC dfxSharedUtilSetSpectrumValues(PT_HANDLE *hp_dfxSharedUtil, real
  *  Stores the total number of msecs processed since shared memory was loaded.
  *
  */
-int PT_DECLSPEC dfxSharedUtilSetTotalProcessedTime(PT_HANDLE *hp_dfxSharedUtil, unsigned long ul_total_processed_time_msecs)
+int PT_DECLSPEC dfxSharedUtilSetTotalProcessedTime(PT_HANDLE *hp_dfxSharedUtil, pt_ulong32 ul_total_processed_time_msecs)
 {
 	struct dfxSharedUtilHdlType *cast_handle;
     
@@ -213,7 +213,7 @@ int PT_DECLSPEC dfxSharedUtilSetTotalProcessedTime(PT_HANDLE *hp_dfxSharedUtil, 
  *  Passes back the total number of msecs processed since shared memory was loaded.
  *
  */
-int PT_DECLSPEC dfxSharedUtilGetTotalProcessedTime(PT_HANDLE *hp_dfxSharedUtil, unsigned long *ulp_total_processed_time_msecs)
+int PT_DECLSPEC dfxSharedUtilGetTotalProcessedTime(PT_HANDLE *hp_dfxSharedUtil, pt_ulong32 *ulp_total_processed_time_msecs)
 {
 	struct dfxSharedUtilHdlType *cast_handle;
     

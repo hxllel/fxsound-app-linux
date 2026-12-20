@@ -66,7 +66,7 @@ void main(int argc, char *argv[])
 
 /* Only build init function in 32 bit files (same for both) */
 #if defined(DSPSOFT_32_BIT)
-DSP_FUNC_DEF int DSPS_AURAL_INIT(float *fp_params, float *fp_memory, long l_memsize, float *fp_state, int i_init_flag, float r_samp_freq)
+DSP_FUNC_DEF int DSPS_AURAL_INIT(float *fp_params, float *fp_memory, pt_long32 l_memsize, float *fp_state, int i_init_flag, float r_samp_freq)
 {
 	float *COMM_MEM_OFFSET = fp_params;
 	float *MEMBANK0_START = fp_memory;
@@ -162,7 +162,7 @@ DSP_FUNC_DEF int DSPS_AURAL_INIT(float *fp_params, float *fp_memory, long l_mems
 #endif /* DSPSOFT_32_BIT */
 
 #ifdef DSPSOFT_TARGET
-DSP_FUNC_DEF void DSPS_AURAL_PROCESS(long *lp_data, int l_length,
+DSP_FUNC_DEF void DSPS_AURAL_PROCESS(pt_long32 *lp_data, int l_length,
 								   float *fp_params, float *fp_memory, float *fp_state,
 								   struct hardwareMeterValType *sp_meters,
 								   int DSP_data_type)
@@ -180,8 +180,8 @@ DSP_FUNC_DEF void DSPS_AURAL_PROCESS(long *lp_data, int l_length,
 	float *ptr0 = fpp[0];
 	*/
 
-	long transfer_state = 0; /* For sending out meter values */
-	long status = 0;         /* For sending run time status to PC */
+	pt_long32 transfer_state = 0; /* For sending out meter values */
+	pt_long32 status = 0;         /* For sending run time status to PC */
 
 	/* All the vars below are from DMA_LOCAL_DECLARATIONS.
 	 * They are declared there as statics, but don't need to be
@@ -195,8 +195,8 @@ DSP_FUNC_DEF void DSPS_AURAL_PROCESS(long *lp_data, int l_length,
 	/* All the vars below are from DMA_GLOBAL_DECLARATIONS.
 	 * They are declared there as statics, but don't need to be
 	 */
-	long *read_in_buf;
-	long *read_out_buf;
+	pt_long32 *read_in_buf;
+	pt_long32 *read_out_buf;
 
 	int i;
 
@@ -209,8 +209,8 @@ DSP_FUNC_DEF void DSPS_AURAL_PROCESS(long *lp_data, int l_length,
 	{
 		float out1, out2;
 		float in1, in2;
-		volatile long in_count = 0;
-		volatile long out_count = 0;
+		volatile pt_long32 in_count = 0;
+		volatile pt_long32 out_count = 0;
 		float odd1, odd2, even1, even2;
 		float filtH1, filtH2;
 		struct dspAuralStructType *s = (struct dspAuralStructType *)(COMM_MEM_OFFSET);

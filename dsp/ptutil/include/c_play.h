@@ -214,54 +214,54 @@ struct dspPlayStructType
 {
 	/* Parameters common to all dsp functions */
 	/* Note- must occupy same 32 word locations as defines in Boardrv1.h */
-	long pc_to_dsp_flags;
-	long dsp_to_pc_flags;
-	long dsp_number_of_elements;
+	pt_long32 pc_to_dsp_flags;
+	pt_long32 dsp_to_pc_flags;
+	pt_long32 dsp_number_of_elements;
 	realtype dsp_sampling_freq;
-	long stereo_in_flag;
-	long dsp_mute_in_flag;
-	long unassigned6;
-	long unassigned7;
-	long unassigned8;
-	long unassigned9;
+	pt_long32 stereo_in_flag;
+	pt_long32 dsp_mute_in_flag;
+	pt_long32 unassigned6;
+	pt_long32 unassigned7;
+	pt_long32 unassigned8;
+	pt_long32 unassigned9;
 	realtype dry_gain;
 	realtype wet_gain;
 	realtype master_gain;
-	long dsp_dma_in_transfer;
-	long unassigned14;
-	long unassigned15;
-	long unassigned16;
-	long unassigned17;
-	long unassigned18;
-	long unassigned19;
-	long unassigned20; 
-	long unassigned21;
-	long unassigned22;
-	long unassigned23;
-	long unassigned24;
-	long unassigned25;
-	long unassigned26;
-	long unassigned27;
-	long unassigned28;
-	long unassigned29;
-	long unassigned30;
-	long unassigned31;
-	long unassigned32;
-	long unassigned33; /* End of currently assigned Aural Activator parameters/states */
-	long unassigned34; /* Room for 2 more if needed */
-	long unassigned35;
+	pt_long32 dsp_dma_in_transfer;
+	pt_long32 unassigned14;
+	pt_long32 unassigned15;
+	pt_long32 unassigned16;
+	pt_long32 unassigned17;
+	pt_long32 unassigned18;
+	pt_long32 unassigned19;
+	pt_long32 unassigned20; 
+	pt_long32 unassigned21;
+	pt_long32 unassigned22;
+	pt_long32 unassigned23;
+	pt_long32 unassigned24;
+	pt_long32 unassigned25;
+	pt_long32 unassigned26;
+	pt_long32 unassigned27;
+	pt_long32 unassigned28;
+	pt_long32 unassigned29;
+	pt_long32 unassigned30;
+	pt_long32 unassigned31;
+	pt_long32 unassigned32;
+	pt_long32 unassigned33; /* End of currently assigned Aural Activator parameters/states */
+	pt_long32 unassigned34; /* Room for 2 more if needed */
+	pt_long32 unassigned35;
 
 	/* Start play specific parameters, above activator parameters */
 	/* Note- algorithm specific parameters must occupy same 32 word locations
 	 * as defines below.
 	 */
-	long bypass_on;
-	long activator_on;
-	long ambience_on;
-	long widener_on;
-	long bassboost_on;
-	long headphone_on;
-	long reset_demo_count;
+	pt_long32 bypass_on;
+	pt_long32 activator_on;
+	pt_long32 ambience_on;
+	pt_long32 widener_on;
+	pt_long32 bassboost_on;
+	pt_long32 headphone_on;
+	pt_long32 reset_demo_count;
 
 	/* Bass boost coeffs */
 	realtype b0;
@@ -290,17 +290,17 @@ struct dspPlayStructType
 	realtype a2_hp;
     */
 
-	unsigned long vocal_elim_val;
-	long vocal_elim_on;
-	long vocal_mode;
+	pt_ulong32 vocal_elim_val;
+	pt_long32 vocal_elim_on;
+	pt_long32 vocal_mode;
 
 	/* Play internal state parameters */
-	long bypass_mode;
-	unsigned long sample_count;
-	unsigned long max_sample_count_process;
-	unsigned long max_sample_count_demo;
-	unsigned long last_vocal_val;
-	long last_mode;
+	pt_long32 bypass_mode;
+	pt_ulong32 sample_count;
+	pt_ulong32 max_sample_count_process;
+	pt_ulong32 max_sample_count_demo;
+	pt_ulong32 last_vocal_val;
+	pt_long32 last_mode;
 
 	/* Play algorithm state variables */
 	/* The filter coeffs will be set during initialization, not from parameter changes */
@@ -341,8 +341,8 @@ struct dspPlayStructType
 	 * Note that the delay_lines param must be the last parameter since
 	 * there will be an array of data written at that address space.
 	 */
-	unsigned long head_delay;
-	unsigned long delay_line_index;
+	pt_ulong32 head_delay;
+	pt_ulong32 delay_line_index;
 	realtype delay_lines;
 };
 

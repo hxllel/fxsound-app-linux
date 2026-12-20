@@ -27,11 +27,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <time.h>
 
 #include "slout.h"
-#include "file.h"
+#include "File.h"
 #include "mry.h"
 #include "vals.h"
 #include "pstr.h"
-#include "u_vals.h"
+#include "U_vals.h"
 
 #define LINE_LENGTH 128
 
@@ -128,7 +128,7 @@ int PT_DECLSPEC valsCfgRead(PT_HANDLE **hpp_vals_cfg, wchar_t *wcp_file_path,
 	
 	/* Get the time of last preset save */
 	fgetws(wcp_str, LINE_LENGTH, stream);
-	swscanf(wcp_str, L"%ld\n", &(cast_handle->preset_save_time));   	 	  	  
+	swscanf(wcp_str, L"%d\n", (int *)&(cast_handle->preset_save_time));   	 	  	  
 
 	fclose(stream);
 
@@ -179,7 +179,7 @@ int PT_DECLSPEC valsCfgWrite(PT_HANDLE *hp_vals_cfg)
     
     fwprintf(stream, L"%d: Minimum User Preset\n", cast_handle->min_user_preset);    
     
-    fwprintf(stream, L"%ld: Time of last preset save\n", cast_handle->preset_save_time);     
+    fwprintf(stream, L"%d: Time of last preset save\n", (int)cast_handle->preset_save_time);     
     
 	fclose(stream);
 
@@ -251,7 +251,7 @@ int PT_DECLSPEC valsCfgGetTitle(PT_HANDLE *hp_vals_cfg, wchar_t *wcp_title)
 	if (wcp_title == NULL)
 	   return(NOT_OKAY);
 	   
-	swprintf(wcp_title, L"%s", cast_handle->wcp_title);
+	swprintf(wcp_title, PT_MAX_GENERIC_STRLEN, L"%s", cast_handle->wcp_title);
 
 	return(OKAY);
 }
@@ -356,7 +356,7 @@ int PT_DECLSPEC valsCfgGetMinUserPreset(PT_HANDLE *hp_vals_cfg, int *ip_min_user
  * DESCRIPTION:
  *  Pass back the time when the last preset was saved. (Seconds since 1/1/70)
  */
-int PT_DECLSPEC valsCfgGetPresetSaveTime(PT_HANDLE *hp_vals_cfg, long *lp_preset_save_time)
+int PT_DECLSPEC valsCfgGetPresetSaveTime(PT_HANDLE *hp_vals_cfg, pt_long32 *lp_preset_save_time)
 {
 	struct valsCfgHdlType *cast_handle;
 
@@ -470,7 +470,7 @@ int PT_DECLSPEC valsCfgSetMinUserPreset(PT_HANDLE *hp_vals_cfg, int i_min_user_p
  * DESCRIPTION:
  *   Sets the time that the last preset was saved. (Seconds since 1/1/70).
  */
-int PT_DECLSPEC valsCfgSetPresetSaveTime(PT_HANDLE *hp_vals_cfg, long l_preset_save_time)
+int PT_DECLSPEC valsCfgSetPresetSaveTime(PT_HANDLE *hp_vals_cfg, pt_long32 l_preset_save_time)
 {
 	struct valsCfgHdlType *cast_handle;
 

@@ -22,13 +22,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "codedefs.h"
 #include "DfxSdk.h"
 #include "dfxp.h"
-#include "prelst.h"
-#include "file.h"
+#include "Prelst.h"
+#include "File.h"
 #include "qnt.h"
 #include <string>
 
 #include "BinauralSyn.h"
-#include "ptutil\dfxp\u_dfxp.h"
+#include "ptutil/dfxp/u_dfxp.h"
 #include "com.h"
 #include "dfxSharedUtil.h"
 #include "GraphicEq.h"
@@ -53,6 +53,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 DfxDspPrivate::DfxDspPrivate()
 {
 	dfxp_handle_ = NULL;
+	preset_list_handle_ = NULL; // Never created here, but the destructor frees it if non-NULL.
 	slout1_ = NULL;
 	midi_to_rval_qnt_handle_ = NULL;
 	rval_to_midi_qnt_handle_ = NULL;
@@ -304,9 +305,9 @@ void DfxDspPrivate::setEffectValue(DfxDsp::Effect effect, float value)
 	dfxpSetKnobValue(dfxp_handle_, knob, (realtype)value / (realtype)10.0, false);
 }
 
-unsigned long DfxDspPrivate::getTotalAudioProcessedTime()
+pt_ulong32 DfxDspPrivate::getTotalAudioProcessedTime()
 {
-	unsigned long value;
+	pt_ulong32 value;
 
 	dfxpGetTotalAudioProcessedTime(dfxp_handle_, &value);
 

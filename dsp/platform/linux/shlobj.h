@@ -1,0 +1,3 @@
+/* Linux stand-in for <shlobj.h>: see platform_linux.h */
+#pragma once
+#include "platform_linux.h"

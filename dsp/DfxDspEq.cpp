@@ -312,7 +312,7 @@ int DfxDspPrivate::eqGetProcessingOn(int i_storage_type, int *ip_on)
 		DFXP_REGISTRY_EQ_ON_WIDE);
 
 	if (regReadKey_Wide(REG_CURRENT_USER, wcp_full_key_path, &key_exists, wcp_key_value,
-		(unsigned long)DFXP_REGISTRY_BUFFER_LENGTH) != OKAY)
+		(pt_ulong32)DFXP_REGISTRY_BUFFER_LENGTH) != OKAY)
 		return(NOT_OKAY);
 
 	use_default = IS_TRUE;

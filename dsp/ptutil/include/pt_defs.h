@@ -58,4 +58,11 @@ struct hardwareMeterValType
 #define PT_MAX_PATH_STRLEN             1024
 #define PT_MAX_GENERIC_STRLEN          512
 
+/* Directory separator for file paths (not registry keys, which always use a backslash). */
+#if defined(_WIN32)
+#define PT_PATH_SEP_STR_WIDE           L"\\"
+#else
+#define PT_PATH_SEP_STR_WIDE           L"/"
+#endif
+
 #endif /* _PT_DEFS_H */    

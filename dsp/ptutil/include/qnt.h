@@ -112,10 +112,10 @@ int PT_DECLSPEC qntIToRdBCalcInit(PT_HANDLE **, PT_HANDLE *, CSlout *, realtype)
 int PT_DECLSPEC qntIToRTimeConstantBeta(PT_HANDLE **hpp_beta_qnt, PT_HANDLE *hp_time_constant_qnt, CSlout *hp_slout,
 													 realtype r_sampling_freq);
 /* qntIToL.c */
-int PT_DECLSPEC qntIToLInit(PT_HANDLE **, CSlout *, int, int, long, long,
+int PT_DECLSPEC qntIToLInit(PT_HANDLE **, CSlout *, int, int, pt_long32, pt_long32,
 					 int, int, int);
-int PT_DECLSPEC qntIToLInitTrackIToR(PT_HANDLE **, PT_HANDLE *, CSlout *, long, long);
-int PT_DECLSPEC qntIToLCalc(PT_HANDLE *hp_qnt, int, long *);
+int PT_DECLSPEC qntIToLInitTrackIToR(PT_HANDLE **, PT_HANDLE *, CSlout *, pt_long32, pt_long32);
+int PT_DECLSPEC qntIToLCalc(PT_HANDLE *hp_qnt, int, pt_long32 *);
 
 /* qntRToI.c */
 int PT_DECLSPEC qntRToIInit(PT_HANDLE **, CSlout *, realtype, realtype, int, int, int, int, int);
@@ -123,9 +123,9 @@ int PT_DECLSPEC qntRToICalc(PT_HANDLE *hp_qnt, realtype, int *);
 int PT_DECLSPEC qntRToICalcFromOut(PT_HANDLE *hp_qnt, int, realtype *);
 
 /* qntRToL.c */
-int PT_DECLSPEC qntRToLInit(PT_HANDLE **, CSlout *, realtype, realtype, long, long, int, int);
-int PT_DECLSPEC qntRToLCalc(PT_HANDLE *hp_qnt, realtype, long *);
-int PT_DECLSPEC qntRToLCalcFromOut(PT_HANDLE *hp_qnt, long, realtype *);
+int PT_DECLSPEC qntRToLInit(PT_HANDLE **, CSlout *, realtype, realtype, pt_long32, pt_long32, int, int);
+int PT_DECLSPEC qntRToLCalc(PT_HANDLE *hp_qnt, realtype, pt_long32 *);
+int PT_DECLSPEC qntRToLCalcFromOut(PT_HANDLE *hp_qnt, pt_long32, realtype *);
 
 /* qntRToR.c */
 int PT_DECLSPEC qntRToRInit(PT_HANDLE **, CSlout *, realtype, realtype, realtype, realtype,

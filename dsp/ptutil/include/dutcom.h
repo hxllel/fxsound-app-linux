@@ -38,7 +38,7 @@
  */
 #if (defined(DUIO_B) | defined(DUIO_BA) | defined(DUIO_BD))
 #define load_parameter() \
-if( (*(volatile long *)(DSP_DMA_IN_TRANSFER)) == 0 ) \
+if( (*(volatile pt_long32 *)(DSP_DMA_IN_TRANSFER)) == 0 ) \
 { \
 	if( address_valid_flag_MACRO ) \
 	{ \
@@ -52,8 +52,8 @@ if( (*(volatile long *)(DSP_DMA_IN_TRANSFER)) == 0 ) \
 #elif (defined(DUIO_A) | defined(DUIO_D))
 #define load_parameter() \
 { \
-	static long parm_address_MACRO; \
-	static long address_valid_flag_MACRO = 0; \
+	static pt_long32 parm_address_MACRO; \
+	static pt_long32 address_valid_flag_MACRO = 0; \
 	if( address_valid_flag_MACRO ) \
 	{ \
 		load_mem_value(parm_address_MACRO, address_valid_flag_MACRO); \
@@ -89,9 +89,9 @@ volatile unsigned iflg;
 	asm("	STI	IOF,@_iflg"); \
 	if ( ! (iflg & 0x08) ) \
 	{ \
-		long parm_MACRO; \
+		pt_long32 parm_MACRO; \
 		parm_MACRO = io_adr->xfr_reg; \
-		*(volatile long *)parm_address = parm_MACRO; \
+		*(volatile pt_long32 *)parm_address = parm_MACRO; \
 		address_flag = 0; \
 	} \
 }
@@ -115,9 +115,9 @@ volatile unsigned iflg;
 { \
 	if( !(io_adr->comd_stat & 0x40) ) \
 	{ \
-		long parm_MACRO; \
+		pt_long32 parm_MACRO; \
 		parm_MACRO = io_adr->xfr_reg; \
-		*(volatile long *)parm_address = parm_MACRO; \
+		*(volatile pt_long32 *)parm_address = parm_MACRO; \
 		address_flag = 0; \
 	} \
 }
