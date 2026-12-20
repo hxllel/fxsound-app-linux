@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+# FxSound
+# Copyright (C) 2025  FxSound LLC
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+
+"""fxdiag for Linux: audio diagnostics report for FxSound.
+
+Same report as the Windows fxdiag.exe, read from PipeWire (pw-dump):
+  devices   playback devices (Audio/Sink nodes), FxSound's own sink included
+  sessions  applications playing audio (Stream/Output/Audio nodes)
+
+  fxdiag           human-readable report
+  fxdiag --json    the JSON that fxmcp parses ({"devices": [...], "sessions": [...]})
+
+Both modes also save the JSON to ~/.config/FxSound/fxdiag.json, like fxdiag.exe does in %APPDATA%.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+FXSOUND_SINK = "fxsound_sink"
+
+
+def pw_dump():
+    try:
+        out = subprocess.run(["pw-dump"], check=True, capture_output=True, text=True, timeout=10).stdout
+    except FileNotFoundError:
+        sys.exit("fxdiag: pw-dump not found (install the PipeWire tools: pipewire-bin / pipewire-utils)")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        sys.exit("fxdiag: pw-dump failed, is PipeWire running? (%s)" % e)
+    return json.loads(out)
+
+
+def node_props(obj):
+    return (obj.get("info") or {}).get("props") or {}
+
+
+def node_params(obj, name):
+    return ((obj.get("info") or {}).get("params") or {}).get(name) or []
+
+
+def volume_and_mute(obj):
+    """Volume as the 0-100 value desktop sliders show (PipeWire stores it cubed) and mute flag."""
+    for props in node_params(obj, "Props"):
+        volumes = props.get("channelVolumes")
+        if volumes:
+            linear = sum(volumes) / len(volumes)
+            return int(round((max(linear, 0.0) ** (1.0 / 3.0)) * 100)), bool(props.get("mute", False))
+    return 0, False
+
+
+def audio_format(obj):
+    """(channels, rate, bits) of the negotiated format, falling back to the node properties."""
+    bits_by_format = {"S16LE": 16, "S16BE": 16, "S24LE": 24, "S24_32LE": 24, "S32LE": 32, "F32LE": 32,
+                      "F32P": 32, "S16P": 16, "S32P": 32, "F64LE": 64, "U8": 8}
+    props = node_props(obj)
+    channels = int(props.get("audio.channels", 0) or 0)
+    rate = int(props.get("audio.rate", 0) or 0)
+    bits = 0
+
+    def pick(value):
+        # EnumFormat values may be choices: {"default": x, "min": ..., "max": ...}
+        return value.get("default") if isinstance(value, dict) else value
+
+    # Suspended devices have no negotiated Format: use the default of what the device offers.
+    for fmt in node_params(obj, "EnumFormat")[:1]:
+        channels = int(pick(fmt.get("channels", channels)) or channels)
+        rate = int(pick(fmt.get("rate", rate)) or rate)
+        bits = bits_by_format.get(str(pick(fmt.get("format", ""))), bits)
+    for fmt in node_params(obj, "Format"):
+        channels = int(fmt.get("channels", channels) or channels)
+        rate = int(fmt.get("rate", rate) or rate)
+        bits = bits_by_format.get(str(fmt.get("format", "")), bits)
+    if not bits:
+        bits = bits_by_format.get(str(props.get("audio.format", "")), 0)
+    return channels, rate, bits
+
+
+def device_type(props):
+    """Closest match to the Windows endpoint form factor names."""
+    name = props.get("node.name", "")
+    form = props.get("device.form-factor", "")
+    if name == FXSOUND_SINK:
+        return "Virtual"
+    if form in ("headphone",):
+        return "Headphones"
+    if form in ("headset", "hands-free"):
+        return "Headset"
+    if form in ("speaker", "internal"):
+        return "Speakers"
+    if "hdmi" in name.lower() or "displayport" in name.lower():
+        return "DisplayAudio"
+    if "iec958" in name.lower():
+        return "SPDIF"
+    if name.startswith("bluez_output"):
+        return "Headphones"
+    if name.startswith("alsa_output"):
+        return "Speakers"
+    return "Others" if form else "Unknown"
+
+
+def collect():
+    objects = pw_dump()
+    devices, sessions = [], []
+    for obj in objects:
+        if obj.get("type") != "PipeWire:Interface:Node":
+            continue
+        props = node_props(obj)
+        media_class = props.get("media.class", "")
+        state = (obj.get("info") or {}).get("state", "")
+        volume, muted = volume_and_mute(obj)
+
+        if media_class == "Audio/Sink":
+            channels, rate, bits = audio_format(obj)
+            devices.append({
+                "deviceId": props.get("node.name", ""),
+                "deviceName": props.get("node.description") or props.get("node.nick") or props.get("node.name", ""),
+                "deviceType": device_type(props),
+                "state": "Active" if state != "error" else "Disabled",
+                "channels": channels,
+                "samplesPerSec": rate,
+                "bitsPerSample": bits,
+                "volumeLevel": volume,
+            })
+        elif media_class == "Stream/Output/Audio":
+            # FxSound's own output stream (sink -> real device) is not an application session.
+            if props.get("node.name", "").startswith("fxsound"):
+                continue
+            sessions.append({
+                "sessionName": props.get("application.name") or props.get("media.name") or props.get("node.name", ""),
+                "state": "Active" if state == "running" else "Inactive",
+                "systemSession": props.get("media.role", "") in ("Notification", "event"),
+                "volumeLevel": volume,
+                "muted": muted,
+            })
+    return {"devices": devices, "sessions": sessions}
+
+
+def default_sink():
+    for obj in pw_dump():
+        if obj.get("type") == "PipeWire:Interface:Metadata" and (obj.get("props") or {}).get("metadata.name") == "default":
+            for item in obj.get("metadata") or []:
+                if item.get("key") == "default.audio.sink":
+                    value = item.get("value")
+                    return value.get("name", "") if isinstance(value, dict) else ""
+    return ""
+
+
+def save(report):
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    folder = os.path.join(base, "FxSound")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "fxdiag.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False)
+        return path
+    except OSError:
+        return ""
+
+
+def color(code, text):
+    return "\033[38;5;%dm%s\033[0m" % (code, text) if sys.stdout.isatty() else text
+
+
+def print_report(report):
+    default = default_sink()
+    print(color(15, "Playback devices"))
+    for i, d in enumerate(report["devices"], 1):
+        mark = " (default)" if d["deviceId"] == default else ""
+        print(color(51, "%d. %s [%s]%s" % (i, d["deviceName"], d["deviceType"], mark)) + "  " + d["deviceId"])
+        print("   %d ch, %d Hz, %d bit, volume %d%%" % (d["channels"], d["samplesPerSec"], d["bitsPerSample"], d["volumeLevel"]))
+    if not any(d["deviceId"] == FXSOUND_SINK for d in report["devices"]):
+        print(color(172, "   FxSound's sink (%s) is not present: FxSound is not running or failed to start." % FXSOUND_SINK))
+
+    print()
+    print(color(15, "Audio sessions"))
+    if not report["sessions"]:
+        print("   (no application is playing audio)")
+    for i, s in enumerate(report["sessions"], 1):
+        state = color(10, "[Active]") if s["state"] == "Active" else color(245, "[Inactive]")
+        print("%d. %s %s volume %d%%%s" % (i, state, s["sessionName"], s["volumeLevel"], " (muted)" if s["muted"] else ""))
+
+
+def main():
+    json_mode = any(arg.lower() == "--json" for arg in sys.argv[1:])
+    report = collect()
+    if json_mode:
+        sys.stdout.write(json.dumps(report, ensure_ascii=False))
+    else:
+        print_report(report)
+    path = save(report)
+    if not json_mode and path:
+        print("\nDiagnostics report saved to %s" % path)
+
+
+if __name__ == "__main__":
+    main()

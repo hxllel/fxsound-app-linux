@@ -315,10 +315,16 @@ func textContent(t *testing.T, res *mcp.CallToolResult) string {
 // buildServer compiles the fxmcp binary into a temp dir and returns its path.
 func buildServer(t *testing.T) string {
 	t.Helper()
-	bin := t.TempDir() + `\fxmcp_test.exe`
+	name := "fxmcp_test"
+	goName := "go"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+		goName += ".exe"
+	}
+	bin := filepath.Join(t.TempDir(), name)
 	goExe, err := exec.LookPath("go")
 	if err != nil {
-		goExe = filepath.Join(runtime.GOROOT(), "bin", "go.exe")
+		goExe = filepath.Join(runtime.GOROOT(), "bin", goName)
 	}
 	cmd := exec.Command(goExe, "build", "-o", bin, ".")
 	out, err := cmd.CombinedOutput()

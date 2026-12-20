@@ -121,7 +121,10 @@ void FxEqualizer::reinit(int num_bands)
 
 void FxEqualizer::sliderValueChanged(Slider*)
 {
-
+    // The curve joining the band thumbs is painted here, across the gaps between the sliders.
+    // A slider only repaints its own bounds, so without this the segments between sliders keep
+    // their old position (visible on Linux, where repaints are not merged into larger areas).
+    repaint();
 }
 
 void FxEqualizer::sliderDragStarted(Slider* slider)

@@ -20,8 +20,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "Settings.h"
+#if JUCE_WINDOWS
 #include <Windows.h>
 #include <wincrypt.h>
+#endif
 
 FxSound::Settings::Settings()
 {
