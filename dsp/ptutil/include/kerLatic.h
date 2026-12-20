@@ -64,7 +64,7 @@
 	float dl_in, dl_out;\
 	float *tmp_ptr;\
 	realtype y1, y2;\
-	long idly = (long)delay_real;\
+	pt_long32 idly = (pt_long32)delay_real;\
 	float del = delay_real - idly;\
 	tmp_ptr = ptr - idly;\
 	if( tmp_ptr < mem_start )\

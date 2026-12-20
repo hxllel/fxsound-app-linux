@@ -27,7 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 /*
 * Modeled after dfxg_WriteRegistrySessionLongValue() in dfxgSession.cpp.
 */
-int DfxDspPrivate::writeRegistrySessionLongValue(long l_value, wchar_t *wcp_key_name)
+int DfxDspPrivate::writeRegistrySessionLongValue(pt_long32 l_value, wchar_t *wcp_key_name)
 {
 	wchar_t wcp_key_value[DFXG_REGISTRY_BUFFER_LENGTH];
 	wchar_t wcp_full_key_path[PT_MAX_PATH_STRLEN];
@@ -42,7 +42,7 @@ int DfxDspPrivate::writeRegistrySessionLongValue(long l_value, wchar_t *wcp_key_
 			DFXG_REGISTRY_LASTUSED_WIDE,
 			wcp_key_name);
 
-		swprintf(wcp_key_value, DFXG_REGISTRY_BUFFER_LENGTH, L"%ld", l_value);
+		swprintf(wcp_key_value, DFXG_REGISTRY_BUFFER_LENGTH, L"%d", (int)l_value);
 
 		if (regCreateKey_Wide(REG_CURRENT_USER, wcp_full_key_path, wcp_key_value) != OKAY)
 			return(NOT_OKAY);

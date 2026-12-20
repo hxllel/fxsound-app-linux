@@ -32,10 +32,10 @@ struct realSampleHdlType {
 
 	/* Attributes */
 	int num_channels;
-	long samples_per_sec;
+	pt_long32 samples_per_sec;
 
 	/* Samples info */
-	long num_samples;
+	pt_long32 num_samples;
 	realtype *rp_samples;
 };
 

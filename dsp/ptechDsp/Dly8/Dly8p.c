@@ -73,7 +73,7 @@ void main(int argc, char *argv[])
 
 /* Only build init function in 32 bit files (same for both) */
 #if defined(DSPSOFT_32_BIT)
-DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, long l_memsize, float *fp_state, int i_init_flag, float r_samp_freq)
+DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, pt_long32 l_memsize, float *fp_state, int i_init_flag, float r_samp_freq)
 {
 	float *COMM_MEM_OFFSET = fp_params;
 	float *MEMBANK0_START = fp_memory;
@@ -90,13 +90,13 @@ DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, long l_memsiz
 	float *delay5_start = NULL;
 	float *delay6_start = NULL;
 	float *delay7_start = NULL;
-	long line_len = 0;
+	pt_long32 line_len = 0;
 	float old_delay[NUM_ELEMS];
 
-	long i;
+	pt_long32 i;
  
 	#define FPVAL *(volatile float *)
-	#define LPVAL *(volatile long *) 
+	#define LPVAL *(volatile pt_long32 *) 
 
 	if( i_init_flag & DSPS_INIT_PARAMS )
 	{
@@ -137,14 +137,14 @@ DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, long l_memsiz
 		FPVAL(ELEM7_PAN_GAIN_LEFT) = 0.0;
 		FPVAL(ELEM7_PAN_GAIN_RIGHT) = 0.0;
 		/* Initialize delay values */
-		*(volatile long *)(ELEM0_DELAY) = 1;
-		*(volatile long *)(ELEM1_DELAY) = 1;
-		*(volatile long *)(ELEM2_DELAY) = 1;
-		*(volatile long *)(ELEM3_DELAY) = 1;
-		*(volatile long *)(ELEM4_DELAY) = 1;
-		*(volatile long *)(ELEM5_DELAY) = 1;
-		*(volatile long *)(ELEM6_DELAY) = 1;
-		*(volatile long *)(ELEM7_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM0_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM1_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM2_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM3_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM4_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM5_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM6_DELAY) = 1;
+		*(volatile pt_long32 *)(ELEM7_DELAY) = 1;
 	}
 
 	if( i_init_flag & DSPS_INIT_MEMORY )
@@ -198,14 +198,14 @@ DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, long l_memsiz
 		{	/* Init old delay values */
 			unsigned j;
 			for(j=0; j<NUM_ELEMS; j++)
-				old_delay[j] =  (float)*(volatile long *)(ELEM0_DELAY + j);
+				old_delay[j] =  (float)*(volatile pt_long32 *)(ELEM0_DELAY + j);
 		}
 
 		/* Place variables into state array */
 		{		
 			/* int k; */
 			float **fpp = (float **)&(fp_state[0]);
-			long *lpp  =  (long *)&(fp_state[0]);
+			pt_long32 *lpp  =  (pt_long32 *)&(fp_state[0]);
 			fpp[0] = ptr0;
 			/* Original version with variable memsize 
 			fpp[1] = delay0_start;
@@ -242,7 +242,7 @@ DSP_FUNC_DEF int DSPS_DLY_INIT(float *fp_params, float *fp_memory, long l_memsiz
 #endif /* DSPSOFT_32_BIT */
 
 #ifdef DSPSOFT_TARGET
-DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
+DSP_FUNC_DEF void DSPS_DLY_PROCESS(pt_long32 *lp_data, int l_length,
 								   float *fp_params, float *fp_memory, float *fp_state,
 								   struct hardwareMeterValType *sp_meters,
 								   int DSP_data_type)
@@ -254,7 +254,7 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	 * stored back at end of buffer processing
 	 */
 	float **fpp = (float **)&(fp_state[0]);
-	long *lpp  =  (long *)&(fp_state[0]);
+	pt_long32 *lpp  =  (pt_long32 *)&(fp_state[0]);
 	float *ptr0 = fpp[0];
 	/* Original version that handled variable memsize
 	float *delay0_start = fpp[1];
@@ -268,7 +268,7 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	long line_len = lpp[9];
 	*/
 	/* Version with fixed memsize, no old_delay filtering */
-	long line_len = DSPS_SOFT_MEM_DELAY_LENGTH/NUM_ELEMS;
+	pt_long32 line_len = DSPS_SOFT_MEM_DELAY_LENGTH/NUM_ELEMS;
 	float *delay0_start = fp_memory + 0 * DSPS_SOFT_MEM_DELAY_LENGTH/NUM_ELEMS;
 	float *delay1_start = fp_memory + 1 * DSPS_SOFT_MEM_DELAY_LENGTH/NUM_ELEMS;
 	float *delay2_start = fp_memory + 2 * DSPS_SOFT_MEM_DELAY_LENGTH/NUM_ELEMS;
@@ -285,8 +285,8 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 
 #if(PT_DSP_BUILD == PT_DSP_DSPFX)
 	/* Below only used in DSP-FX builds */
-	long transfer_state = 0; /* For sending out meter values */
-	long status = 0;         /* For sending run time status to PC */
+	pt_long32 transfer_state = 0; /* For sending out meter values */
+	pt_long32 status = 0;         /* For sending run time status to PC */
 
 	/* All the vars below are from DMA_LOCAL_DECLARATIONS.
 	 * They are declared there as statics, but don't need to be
@@ -302,8 +302,8 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	/* All the vars below are from DMA_GLOBAL_DECLARATIONS.
 	 * They are declared there as statics, but don't need to be
 	 */
-	long *read_in_buf;
-	long *read_out_buf;
+	pt_long32 *read_in_buf;
+	pt_long32 *read_out_buf;
 
 	int i;
 
@@ -344,9 +344,9 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	  float out1, out2;
 	  float in1, in2;
 	  float dly_out[NUM_ELEMS];
-	  long delay_filtered[NUM_ELEMS];
-	  volatile long in_count = 0;
-	  volatile long out_count = 0;
+	  pt_long32 delay_filtered[NUM_ELEMS];
+	  volatile pt_long32 in_count = 0;
+	  volatile pt_long32 out_count = 0;
 	  
 	  load_parameter(); /* If its been sent, loads a parameter into memory */
 
@@ -361,7 +361,7 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	  
 	  {	  /* Loop to filter delay settings- looping was faster */
 		  unsigned j;
-		  volatile long *delay = (volatile long *)(ELEM0_DELAY);
+		  volatile pt_long32 *delay = (volatile pt_long32 *)(ELEM0_DELAY);
 		  for(j=0; j<NUM_ELEMS; j++)
 		  {
 			/* Hardware version filters delay changes, no filtering on soft dsp */
@@ -561,7 +561,7 @@ DSP_FUNC_DEF void DSPS_DLY_PROCESS(long *lp_data, int l_length,
 	{		
 		/* int k; */
 		float **fpp = (float **)&(fp_state[0]);
-		long *lpp  =  (long *)&(fp_state[0]);
+		pt_long32 *lpp  =  (pt_long32 *)&(fp_state[0]);
 		fpp[0] = ptr0;
 		/* Original version that allowed dynamic memsizes 
 		fpp[1] = delay0_start;

@@ -29,7 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "slout.h"
 #include "mry.h"
 #include "vals.h"
-#include "u_vals.h"
+#include "U_vals.h"
 #include "GraphicEq.h"
 
 /*
@@ -363,7 +363,7 @@ int PT_DECLSPEC valsCopy(PT_HANDLE *hp_from_vals, PT_HANDLE **hpp_to_vals)
 	     return(NOT_OKAY);
 
       /* Set the string */
-	  swprintf(cast_to_hdl->wcp_comment, L"%s", cast_from_hdl->wcp_comment);
+	  swprintf(cast_to_hdl->wcp_comment, length + 1, L"%s", cast_from_hdl->wcp_comment);
    }
 
    /* Copy the main params */
@@ -700,8 +700,8 @@ int PT_DECLSPEC valsDump(PT_HANDLE *hp_vals)
             cast_handle->maxSum1_4.abs_flag);
 	cast_handle->slout_hdl->Message_Wide(FIRST_LINE, cast_handle->wcp_msg1);
     
-    swprintf(cast_handle->wcp_msg1, L"maxSum1_4.sum_scale_val = %ld\n", 
-            cast_handle->maxSum1_4.sum_scale_val);
+    swprintf(cast_handle->wcp_msg1, L"maxSum1_4.sum_scale_val = %d\n", 
+            (int)cast_handle->maxSum1_4.sum_scale_val);
 	cast_handle->slout_hdl->Message_Wide(FIRST_LINE, cast_handle->wcp_msg1);
 
     swprintf(cast_handle->wcp_msg1, L"maxSum1_4.index = %d\n", 

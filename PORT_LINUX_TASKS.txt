@@ -16,7 +16,7 @@ FASE 0. Preparación del entorno
               libxext-dev libfreetype-dev libfontconfig1-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
               libcurl4-openssl-dev
 [ ] 0.2  Descargar JUCE para Linux (la versión que corresponda a la GUI; el .jucer apunta a C:\JUCE8\modules).
-[ ] 0.3  Definir la estructura de build: CMake en la raíz con subproyectos dsp/, audiopassthru/ y fxsound/.
+[~] 0.3  Definir la estructura de build: CMake en la raíz con subproyectos dsp/, audiopassthru/ y fxsound/.
 
 
 FASE 1. audiopassthru/: backend de audio sobre PipeWire  (riesgo ALTO: afecta el audio del sistema)
@@ -56,17 +56,35 @@ FASE 1. audiopassthru/: backend de audio sobre PipeWire  (riesgo ALTO: afecta el
 
 FASE 2. dsp/ (DfxDsp): compilar con GCC/Clang  (riesgo MEDIO-ALTO: calidad de audio)
 ------------------------------------------------------------------------------------
-[ ] 2.1  Corregir los ~18 #include con mayúsculas que no coinciden (pwav.h/Pwav.h, Windows.h, u_vals.h...).
-[ ] 2.2  Crear dsp/include/platform_linux.h: WPARAM/LPARAM, MessageBoxA (-> stderr), _wtoi, _wtof,
-         _wstat, _wsplitpath, crtdbg.h vacío, etc.
-[ ] 2.3  Corregir las ~224 llamadas a swprintf sin argumento de tamaño (script + revisión manual).
-[ ] 2.4  DfxDspRegistry.cpp: reemplazar el registro de Windows por un archivo de configuración
-         (~/.config/FxSound/dsp.conf o el mismo Settings de JUCE).
-[ ] 2.5  Rutas de presets: usar '/' y XDG (~/.config/FxSound/Presets). Los .fac son ASCII: sin cambios de formato.
-[ ] 2.6  CMakeLists.txt para DfxDsp como librería estática. Excluir DLY8.ASM (código muerto) y Win32Main/.
-[ ] 2.7  Validar con web/dsp-tutorial/tests/golden/harness.cpp: la salida en Linux debe coincidir
-         con la de Windows (diferencias en el orden de bits de float aceptables solo si son < -120 dBFS).
-[ ] 2.8  Compilar con -Wall -Wextra y revisar avisos de tamaño de wchar_t (2 bytes en Windows, 4 en Linux).
+[x] 2.1  #include con mayúsculas corregidos (46 archivos en dsp/, 9 en audiopassthru/src).
+[x] 2.2  dsp/platform/linux/platform_linux.h + cabeceras vacías (windows.h, crtdbg.h, dos.h, io.h...).
+         Incluye: tipos Win32, MessageBox -> stderr, _wtoi/_wtof, _wstat, _wsplitpath, GUID, UTF-8,
+         y envoltorios de swprintf/fwprintf/swscanf que traducen la semántica de MSVC (%s = ancho).
+         Además: lectura/escritura de texto en bytes UTF-8 con "\r\n" -> "\n" (presets de Windows) y
+         números siempre con '.' sin importar el locale del usuario (es_ES escribiría "62,5").
+[x] 2.3  swprintf sin tamaño: los de tamaño conocido se corrigieron a mano; el resto pasa por un
+         envoltorio que acepta el arreglo de destino (igual que la sobrecarga de plantilla de MSVC).
+[x] 2.4  Registro de Windows -> archivo (audiopassthru/src/reg/regLinux.cpp), misma API de reg.h.
+         Ruta: $FXSOUND_REGISTRY_FILE o ~/.config/FxSound/registry.txt. FileDate -> FileDateLinux.cpp.
+         Verificado con strace: se escribe al inicializar (~46 veces), nunca por cada búfer de audio.
+[x] 2.5  Rutas de presets: PT_PATH_SEP_STR_WIDE ('/' en Linux) en Prelst.cpp y Valsfile.cpp.
+         Los 68 .fac del repo (bin/ e Installer/) cargan, se guardan y se recargan idénticos,
+         en locale C y es_ES. Falta: carpeta XDG (~/.config/FxSound/Presets) -> la decide la GUI (fase 3).
+[x] 2.6  dsp/CMakeLists.txt: librerías estáticas dfxdsp y fxptutil + dfxdsp_harness.
+         Excluidos: ASM, Win32Main/, Pwav.cpp/PwavIO.cpp/PwavUtil.cpp (waveIn/mmio de Windows).
+         CMakeLists.txt en la raíz compila dsp/ + audiopassthru/ (avance de 0.3).
+[x] 2.7  Validación golden: 24/24 escenarios idénticos al pipeline JS (que coincide con Windows):
+         error máximo 0, salvo sur10 con 5.96e-8 (1 ulp de float, ~ -144 dBFS). Sin errores en ASan.
+         Corrección clave: en Linux x64 "long" mide 64 bits y el motor asume 32 (búferes float leídos
+         como long*, estados superpuestos). pt_long32/pt_ulong32 (ptutil/include/pt_long32.h)
+         reemplaza long en dsp/ (1906 cambios, 113 archivos); en Windows sigue siendo long.
+         También: preset_list_handle_ sin inicializar en DfxDspPrivate (fallaba al destruir).
+[~] 2.8  Hoy dsp/ compila con -w (código heredado con miles de avisos). Pendiente: compilar con
+         -DFX_DSP_WARNINGS=ON y revisar sobre todo avisos de wchar_t (2 bytes en Windows, 4 en Linux).
+[x] 2.9  Probado a oído, funciona bien: fxpassthru_test (compilado desde la raíz) ya pasa el audio por DfxDsp real.
+         FXSOUND_PRESET=/ruta/preset.fac para cargar un preset; FXSOUND_BYPASS=1 para comparar.
+[-] 2.10 Build de Windows (MSVC): fuera de alcance, el objetivo es solo Linux.
+[ ] 2.11 Revisión humana obligatoria antes de fusionar (CLAUDE.md: dsp/ es riesgo alto).
 
 
 FASE 3. fxsound/ (GUI con JUCE)
@@ -111,6 +129,6 @@ FASE 5. Empaquetado y distribución
 
 FASE 6. Cierre
 --------------
-[ ] 6.1  Pruebas de regresión en Windows: confirmar que los cambios multiplataforma no rompen el build MSVC.
+[-] 6.1  (Fuera de alcance: solo Linux) Pruebas de regresión en Windows: confirmar que los cambios multiplataforma no rompen el build MSVC.
 [ ] 6.2  Documentación: README de Linux (requisitos, build, limitaciones conocidas).
 [ ] 6.3  Lista de limitaciones conocidas (atajos globales en Wayland, bandeja en GNOME, multicanal).

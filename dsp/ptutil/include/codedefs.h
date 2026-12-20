@@ -29,6 +29,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 /* Add memory leak detection to debug versions (Requires Pre-Processor Define of _CRTDBG_MAP_ALLOC*/
 #include <stdlib.h>
 
+/* 32-bit long for the DSP engine (long is 64 bits on Linux x64). */
+#include "pt_long32.h"
+
 /* 5/20/13 - To allow Android/Linux builds, moved this windows specific include file down inside WIN32 block below
 #include <crtdbg.h> */
 

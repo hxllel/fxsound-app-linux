@@ -29,7 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "Shlwapi.h"
 #include "errno.h"
 #include "slout.h"
-#include "file.h"
+#include "File.h"
 #include "string.h"
 #include "pstr.h"
 #include "mry.h"
@@ -37,7 +37,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "operatingSystem.h"
 
 #define DEF_GLOBAL
-#include "u_file.h"
+#include "U_FILE.H"
 
 /*
  * FUNCTION: fileOpen()
@@ -656,8 +656,8 @@ int PT_DECLSPEC fileSplitFullpath_Wide(wchar_t *wcp_fullpath, wchar_t *wcp_direc
       
    _wsplitpath(wcp_fullpath, drive, dir, fname, ext);      
       
-   swprintf(wcp_directory, L"%s%s", drive, dir);
-   swprintf(wcp_filename, L"%s%s", fname, ext);
+   swprintf(wcp_directory, PT_MAX_PATH_STRLEN, L"%s%s", drive, dir);
+   swprintf(wcp_filename, PT_MAX_PATH_STRLEN, L"%s%s", fname, ext);
    
    return(OKAY);
 }
@@ -721,7 +721,7 @@ int PT_DECLSPEC fileGetUNCFolderFromUNCpath_Wide(wchar_t *wcp_unc_path, wchar_t 
 	if (pstrSplitIntoWords_Wide(wcp_unc_path_backup, &wcpp_array, &i_num_words, PT_MAX_GENERIC_STRLEN, wcp_separator) != OKAY)
 		return(NOT_OKAY);
 
-	swprintf(wcp_unc_folder_fullpath, L"\\\\%s\\%s\\", wcpp_array[0], wcpp_array[1]);
+	swprintf(wcp_unc_folder_fullpath, PT_MAX_PATH_STRLEN, L"\\\\%s\\%s\\", wcpp_array[0], wcpp_array[1]);
 
 	if (mryFreeUpStringArray_Wide(&wcpp_array, i_num_words) != OKAY)
 		return(NOT_OKAY);
@@ -877,7 +877,7 @@ int PT_DECLSPEC fileReadNextNonBlankLine_Wide(FILE *fp_file, wchar_t *wcp_line_s
 	done = IS_FALSE;
    *ip_eof = IS_FALSE;
 
-	swprintf(wcp_line_str, L"");
+	wcp_line_str[0] = L'\0';
 
 	if (wcp_comment_str == NULL)
 	   comment_strlen = 0;

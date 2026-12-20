@@ -50,8 +50,8 @@ DMA_GLOBAL_DECLARATIONS
 void main(int argc, char *argv[])
 {
  float *ptr0;
- long line_len;
- long i;
+ pt_long32 line_len;
+ pt_long32 i;
  DMA_LOCAL_DECLARATIONS
 
 
@@ -60,7 +60,7 @@ void main(int argc, char *argv[])
  dutilInitMem();
  
 #define FPVAL *(volatile float *)
-#define LPVAL *(volatile long *) 
+#define LPVAL *(volatile pt_long32 *) 
 
  FPVAL(DSP_MUTE_IN_FLAG) = 0.0;
  FPVAL(WET_GAIN) = 0.0;	  
@@ -100,14 +100,14 @@ void main(int argc, char *argv[])
  FPVAL(ELEM7_PAN_GAIN_RIGHT) = 0.0;
 
  /* Initialize delay values */
- *(volatile long *)(ELEM0_DELAY) = 1;
- *(volatile long *)(ELEM1_DELAY) = 1;
- *(volatile long *)(ELEM2_DELAY) = 1;
- *(volatile long *)(ELEM3_DELAY) = 1;
- *(volatile long *)(ELEM4_DELAY) = 1;
- *(volatile long *)(ELEM5_DELAY) = 1;
- *(volatile long *)(ELEM6_DELAY) = 1;
- *(volatile long *)(ELEM7_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM0_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM1_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM2_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM3_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM4_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM5_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM6_DELAY) = 1;
+ *(volatile pt_long32 *)(ELEM7_DELAY) = 1;
  
  /* Initialize A/D and D/A converters, and set Samp Rate */
  /* Do as close as possible to running to minimize pops */
@@ -140,12 +140,12 @@ void main(int argc, char *argv[])
 kerdmainit_MACRO();
 
  { /* Put all runtime loop variables that start with an init val here */
-	long transfer_state = 0; /* For sending out meter values */
-	long status = 0;         /* For sending run time status to PC */
+	pt_long32 transfer_state = 0; /* For sending out meter values */
+	pt_long32 status = 0;         /* For sending run time status to PC */
 	float old_delay[NUM_ELEMS];
 	float *delay0_start, *delay1_start, *delay2_start, *delay3_start;
 	float *delay4_start, *delay5_start, *delay6_start, *delay7_start;
-	long in_meter1 = 0, in_meter2 = 0, out_meter1 = 0, out_meter2 = 0;
+	pt_long32 in_meter1 = 0, in_meter2 = 0, out_meter1 = 0, out_meter2 = 0;
 	
 	/*
 	long startpoints[] = {(DELAY0_START), (DELAY1_START), (DELAY2_START), (DELAY3_START),
@@ -164,7 +164,7 @@ kerdmainit_MACRO();
 	{	/* Init old delay values */
 		unsigned j;
 		for(j=0; j<NUM_ELEMS; j++)
-			old_delay[j] =  (float)*(volatile long *)(ELEM0_DELAY + j);
+			old_delay[j] =  (float)*(volatile pt_long32 *)(ELEM0_DELAY + j);
 	}
 
 	/* Loop forever- without input read (toolmkb), measures 488 cycles,
@@ -185,9 +185,9 @@ kerdmainit_MACRO();
 	  float out1, out2;
 	  float in1, in2;
 	  float dly_out[NUM_ELEMS];
-	  long delay_filtered[NUM_ELEMS];
-	  volatile long in_count = 0;
-	  volatile long out_count = 0;
+	  pt_long32 delay_filtered[NUM_ELEMS];
+	  volatile pt_long32 in_count = 0;
+	  volatile pt_long32 out_count = 0;
 	  
 	  load_parameter(); /* If its been sent, loads a parameter into memory */
 
@@ -202,7 +202,7 @@ kerdmainit_MACRO();
 	  
 	  {	  /* Loop to filter delay settings- looping was faster */
 		  unsigned j;
-		  volatile long *delay = (volatile long *)(ELEM0_DELAY);
+		  volatile pt_long32 *delay = (volatile pt_long32 *)(ELEM0_DELAY);
 		  for(j=0; j<NUM_ELEMS; j++)
 		  {
      		kerParamFiltExp(delay, old_delay[j], DELAY_CONTROL_ALPHA, delay_filtered[j]);		    
@@ -215,7 +215,7 @@ kerdmainit_MACRO();
 	  	float *tmp_ptr = ptr0;
 
 		rp_MACRO = (float *)(ptr0 - delay_filtered[0] );
-	 	if( (long)rp_MACRO < (long)delay0_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay0_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[0] = *rp_MACRO; 
 		*ptr0 = in1 + *(volatile float *)(ELEM0_FEEDBACK) * dly_out[0]; 	
@@ -223,7 +223,7 @@ kerdmainit_MACRO();
 #ifdef ELEM1
 		tmp_ptr = ptr0 + line_len; /* These LINE_LEN increments could be done on PC side */
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[1] );
-	 	if( (long)rp_MACRO < (long)delay1_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay1_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[1] = *rp_MACRO; 
 		*tmp_ptr = in2 + *(volatile float *)(ELEM1_FEEDBACK) * dly_out[1]; 	
@@ -232,7 +232,7 @@ kerdmainit_MACRO();
 #ifdef ELEM2
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[2] );
-	 	if( (long)rp_MACRO < (long)delay2_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay2_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[2] = *rp_MACRO; 
 		*tmp_ptr = in1 + *(volatile float *)(ELEM2_FEEDBACK) * dly_out[2]; 	
@@ -241,7 +241,7 @@ kerdmainit_MACRO();
 #ifdef ELEM3
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[3] );
-	 	if( (long)rp_MACRO < (long)delay3_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay3_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[3] = *rp_MACRO; 
 		*tmp_ptr = in2 + *(volatile float *)(ELEM3_FEEDBACK) * dly_out[3]; 	
@@ -250,7 +250,7 @@ kerdmainit_MACRO();
 #ifdef ELEM4
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[4] );
-	 	if( (long)rp_MACRO < (long)delay4_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay4_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[4] = *rp_MACRO; 
 		*tmp_ptr = in1 + *(volatile float *)(ELEM4_FEEDBACK) * dly_out[4]; 	
@@ -259,7 +259,7 @@ kerdmainit_MACRO();
 #ifdef ELEM5
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[5] );
-	 	if( (long)rp_MACRO < (long)delay5_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay5_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[5] = *rp_MACRO; 
 		*tmp_ptr = in2 + *(volatile float *)(ELEM5_FEEDBACK) * dly_out[5]; 	
@@ -270,7 +270,7 @@ kerdmainit_MACRO();
 #ifdef ELEM6
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[6] );
-	 	if( (long)rp_MACRO < (long)delay6_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay6_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[6] = *rp_MACRO; 
 		*tmp_ptr = in1 + *(volatile float *)(ELEM6_FEEDBACK) * dly_out[6]; 	
@@ -279,7 +279,7 @@ kerdmainit_MACRO();
 #ifdef ELEM7
 		tmp_ptr += line_len;
 		rp_MACRO = (float *)(tmp_ptr - delay_filtered[7] );
-	 	if( (long)rp_MACRO < (long)delay7_start ) 		
+	 	if( (pt_long32)rp_MACRO < (pt_long32)delay7_start ) 		
 			rp_MACRO += line_len; 	
 		dly_out[7] = *rp_MACRO;		
 		*tmp_ptr = in2 + *(volatile float *)(ELEM7_FEEDBACK) * dly_out[7]; 	

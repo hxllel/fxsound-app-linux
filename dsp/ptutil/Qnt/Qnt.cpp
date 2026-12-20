@@ -113,8 +113,8 @@ int PT_DECLSPEC qntDump(PT_HANDLE *hp_qnt)
        cast_handle->slout_hdl->Message(FIRST_LINE, cast_handle->msg1);
        for (index = 0; index < cast_handle->array_size; index++)
        {
-	      sprintf(cast_handle->msg1, "long_array[%d] = %ld\n", index, 
-	              cast_handle->long_array[index]);	
+	      sprintf(cast_handle->msg1, "long_array[%d] = %d\n", index, 
+	              (int)cast_handle->long_array[index]);	
           cast_handle->slout_hdl->Message(FIRST_LINE, cast_handle->msg1);         
        }
     }

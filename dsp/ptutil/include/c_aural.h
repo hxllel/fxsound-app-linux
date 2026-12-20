@@ -23,26 +23,26 @@ struct dspAuralStructType
 {
 	/* Parameters common to all dsp functions */
 	/* Note- must occupy same 32 word locations as defines in Boardrv1.h */
-	long pc_to_dsp_flags;
-	long dsp_to_pc_flags;
-	long dsp_number_of_elements;
+	pt_long32 pc_to_dsp_flags;
+	pt_long32 dsp_to_pc_flags;
+	pt_long32 dsp_number_of_elements;
 	realtype dsp_sampling_freq;
-	long stereo_in_flag;
-	long dsp_mute_in_flag;
-	long unassigned6;
-	long unassigned7;
-	long unassigned8;
-	long unassigned9;
+	pt_long32 stereo_in_flag;
+	pt_long32 dsp_mute_in_flag;
+	pt_long32 unassigned6;
+	pt_long32 unassigned7;
+	pt_long32 unassigned8;
+	pt_long32 unassigned9;
 	realtype dry_gain;
 	realtype wet_gain;
 	realtype master_gain;
-	long dsp_dma_in_transfer;
-	long unassigned14;
-	long unassigned15;
-	long unassigned16;
-	long unassigned17;
-	long unassigned18;
-	long unassigned19;
+	pt_long32 dsp_dma_in_transfer;
+	pt_long32 unassigned14;
+	pt_long32 unassigned15;
+	pt_long32 unassigned16;
+	pt_long32 unassigned17;
+	pt_long32 unassigned18;
+	pt_long32 unassigned19;
 
 	/* Note- algorithm specific parameters must occupy same 32 word locations
 	 * as defines below.

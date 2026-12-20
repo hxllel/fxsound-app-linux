@@ -6,8 +6,11 @@
  *                                         through (optionally to node name <dev>) for N seconds
  *                                         (default 20), then restore the previous default
  *
- * DfxDsp is not linked: audio is passed through unprocessed. The stub definitions below only
- * satisfy the linker and are never called because no DSP module is registered.
+ * Built from the top-level CMakeLists.txt, audio goes through the real DfxDsp engine:
+ *   FXSOUND_PRESET=/path/to/preset.fac   load that preset (default: all effects at 5, EQ flat)
+ *   FXSOUND_BYPASS=1                     DSP powered off (to compare by ear)
+ * Built from audiopassthru/ alone, DfxDsp is not available and audio passes through
+ * unprocessed; the stub definitions below only satisfy the linker and are never called.
  */
 #include "AudioPassthru.h"
 #include "DfxDsp.h"
@@ -21,8 +24,10 @@
 #include <string>
 #include <thread>
 
+#ifndef FXPASSTHRU_WITH_DSP
 int DfxDsp::setSignalFormat(int, int, int, int) { std::abort(); }
 int DfxDsp::processAudio(short int*, short int*, int, int) { std::abort(); }
+#endif
 
 namespace
 {
@@ -65,6 +70,11 @@ int main(int argc, char** argv)
 	std::setlocale(LC_ALL, ""); // print UTF-8 device names correctly
 	const char* cmd = argc > 1 ? argv[1] : "list";
 
+#ifdef FXPASSTHRU_WITH_DSP
+	// Declared before the backend so it is destroyed after it: the PipeWire audio thread
+	// calls into it until the AudioPassthru destructor has stopped the streams.
+	DfxDsp dsp;
+#endif
 	AudioPassthru ap;
 	if (ap.init() != 0)
 	{
@@ -88,6 +98,30 @@ int main(int argc, char** argv)
 	int seconds = argc > 2 ? std::atoi(argv[2]) : 20;
 	PrintCallback cb;
 	ap.registerCallback(&cb);
+
+#ifdef FXPASSTHRU_WITH_DSP
+	// Same order as FxController: power, preset (or effect values), then hand it to the backend.
+	const char* preset = std::getenv("FXSOUND_PRESET");
+	const char* bypass = std::getenv("FXSOUND_BYPASS");
+	dsp.powerOn(!(bypass != nullptr && std::strcmp(bypass, "1") == 0));
+	if (preset != nullptr && *preset)
+	{
+		std::wstring path;
+		for (const char* p = preset; *p; ++p)
+			path.push_back(static_cast<unsigned char>(*p));
+		std::printf("DSP: loading preset %s -> %s\n", preset, dsp.loadPreset(path) == 0 ? "ok" : "FAILED");
+	}
+	else
+	{
+		for (int e = 0; e < DfxDsp::NumEffects; e++)
+			dsp.setEffectValue(static_cast<DfxDsp::Effect>(e), 5.0f);
+		std::printf("DSP: all effects at 5\n");
+	}
+	std::printf("DSP: %s\n", dsp.isPowerOn() ? "on" : "bypassed");
+	ap.setDspProcessingModule(&dsp);
+#else
+	std::printf("DSP: not linked (build from the top-level CMakeLists.txt to hear the effects)\n");
+#endif
 
 	if (argc > 3)
 	{
